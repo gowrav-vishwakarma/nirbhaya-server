@@ -1,0 +1,15 @@
+# LiveKit dev config. In production use real keys and enable the built-in TURN on 443/tls.
+port: 7880
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50060
+  use_external_ip: false
+keys:
+  devkey: devsecret_devsecret_devsecret_devsecret
+room:
+  # SOS rooms are created on demand by the backend and closed when the SOS ends.
+  empty_timeout: 300
+  max_participants: 50
+logging:
+  level: info

@@ -1,0 +1,70 @@
+# SOS Bharat v3: end-to-end test stack, separate from dev (bin/e2e up|down|reset|seed|logs).
+#
+#   Postgres+PostGIS  localhost:55441 (own volume)
+#   API (release)     http://localhost:4104 (emulator: http://10.0.2.2:4104)
+#
+# A production build (Docker image with E2E_BUILD=1: adds GET /api/v1/dev/otp/:phone) with
+# APP_ENV=e2e: SMS and push are only logged, storage is local, rate limits and daily quotas are
+# off. It reuses the dev LiveKit and coturn containers (infra/docker-compose.yml). The secrets
+# below are fixed test values: never use them anywhere else.
+name: sosbharat-e2e
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: sosbharat
+      POSTGRES_PASSWORD: sosbharat
+      POSTGRES_DB: sosbharat_e2e
+    ports: ["55441:5432"]
+    volumes: [e2e-db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sosbharat -d sosbharat_e2e"]
+      interval: 2s
+      retries: 30
+
+  api:
+    build:
+      context: ..
+      args: { E2E_BUILD: "1" }
+    image: sosbharat-api:e2e
+    # Host network: reaches the DB on 55441 and the dev LiveKit/coturn on localhost.
+    network_mode: host
+    depends_on:
+      db: { condition: service_healthy }
+    command: ["sh", "-c", "/app/bin/migrate && exec /app/bin/sos_bharat start"]
+    volumes: [e2e-uploads:/tmp/uploads]
+    environment:
+      APP_ENV: e2e
+      PHX_SERVER: "true"
+      PORT: "4104"
+      BIND_IP: 0.0.0.0
+      PHX_HOST: localhost
+      PUBLIC_URL: ${E2E_PUBLIC_URL:-http://localhost:4104}
+      DATABASE_URL: ecto://sosbharat:sosbharat@localhost:55441/sosbharat_e2e
+      SECRET_KEY_BASE: e2e-only-secret-key-base-000000000000000000000000000000000000000000000000
+      JWT_SECRET: e2e-only-jwt-secret-0000000000000000000000000000
+      ADMIN_JWT_SECRET: e2e-only-admin-jwt-secret-000000000000000000000
+      REFRESH_TOKEN_PEPPER: e2e-only-refresh-pepper-0000000000000000000000
+      OTP_PEPPER: e2e-only-otp-pepper-000000000000000000000000000
+      UPLOAD_SIGNING_KEY: e2e-only-upload-signing-key-00000000000000000000
+      TOTP_ENCRYPTION_KEY: e2e-only-totp-encryption-key-0000000000000000000
+      SETTINGS_ENCRYPTION_KEY: e2e-only-settings-encryption-key-00000000000000
+      SMS_PROVIDER: log
+      PUSH_PROVIDER: log
+      STORAGE: local
+      LOCAL_UPLOAD_DIR: /tmp/uploads
+      RATE_LIMITS: "off"
+      # The dev LiveKit/coturn (infra/livekit.yaml, infra/docker-compose.yml).
+      LIVEKIT_URL: ${E2E_LIVEKIT_URL:-ws://localhost:7880}
+      LIVEKIT_API_URL: http://localhost:7880
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: devsecret_devsecret_devsecret_devsecret
+      TURN_SECRET: dev-turn-secret
+      CORS_ORIGINS: ${E2E_CORS_ORIGINS:-http://localhost:9100,http://127.0.0.1:9100,http://localhost:9104}
+      ADMIN_ORIGINS: ${E2E_ADMIN_ORIGINS:-http://localhost:9100,http://127.0.0.1:9100,http://localhost:9104}
+      ADMIN_APP_URL: http://localhost:9100
+
+volumes:
+  e2e-db:
+  e2e-uploads:

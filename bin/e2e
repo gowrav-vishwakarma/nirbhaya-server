@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# The e2e stack (infra/docker-compose.e2e.yml): a production build of the API on :4104 with its
+# own database on :55441, deterministic fixtures and no rate limits.
+#
+#   bin/e2e up      build the image, start DB + API, load fixtures (first run only)
+#   bin/e2e reset   wipe the e2e database, start again and reload fixtures
+#   bin/e2e seed    reload fixtures (idempotent)
+#   bin/e2e down    stop it (keeps the data)
+#   bin/e2e logs    follow the API log
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+COMPOSE=(docker compose -f "$ROOT/infra/docker-compose.e2e.yml")
+URL="http://localhost:4104"
+
+wait_ready() {
+  for _ in $(seq 1 90); do
+    if curl -fsS "$URL/health/ready" >/dev/null 2>&1; then return 0; fi
+    sleep 2
+  done
+  echo "API did not become ready; see: bin/e2e logs" >&2
+  return 1
+}
+
+seed() {
+  "${COMPOSE[@]}" exec -T api /app/bin/sos_bharat rpc 'SosBharat.E2E.seed()'
+}
+
+# LiveKit/coturn come from the dev stack; started only if they aren't running (never recreated).
+dev_services() {
+  local dev=(docker compose -f "$ROOT/infra/docker-compose.yml")
+  for s in livekit coturn; do
+    if [ -z "$("${dev[@]}" ps --status running -q "$s" 2>/dev/null)" ]; then
+      "${dev[@]}" up -d --no-recreate "$s" >/dev/null
+    fi
+  done
+}
+
+case "${1:-}" in
+  up)
+    dev_services
+    "${COMPOSE[@]}" up -d --build
+    wait_ready
+    if ! "${COMPOSE[@]}" exec -T db psql -U sosbharat -d sosbharat_e2e -tAc \
+         "SELECT 1 FROM users WHERE sos_id = 'ASHA22'" | grep -q 1; then
+      seed
+    fi
+    echo "e2e API ready at $URL (emulator: http://10.0.2.2:4104)"
+    ;;
+  reset)
+    "${COMPOSE[@]}" down -v
+    "$0" up
+    ;;
+  seed) seed ;;
+  down) "${COMPOSE[@]}" down ;;
+  logs) "${COMPOSE[@]}" logs -f api ;;
+  *) sed -n '2,10p' "$0"; exit 1 ;;
+esac

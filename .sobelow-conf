@@ -1,0 +1,25 @@
+# Sobelow configuration (`mix sobelow --config`).
+#
+# Inline `# sobelow_skip [...]` comments (honoured because of `skip: true`) mark reviewed
+# false positives; each one is explained in SECURITY.md:
+#   * SQL.Query: constant SQL strings with $n parameters (no interpolation of input).
+#   * Traversal.*: local-disk dev storage; every key passes Storage.Local.path/1, which
+#     refuses paths outside the upload directory, and writes need an HMAC-signed URL.
+#   * XSS.ContentType: /media serves dev uploads with CSP `default-src 'none'` and nosniff;
+#     upload content types are allow-listed (images, audio/video).
+#
+# Config.CSWH is ignored: socket `check_origin` is set at runtime in config/runtime.exs
+# (prod: PUBLIC_URL host + CORS_ORIGINS + ADMIN_ORIGINS); sobelow only reads endpoint.ex.
+[
+  verbose: false,
+  private: false,
+  skip: true,
+  router: "lib/sos_bharat_web/router.ex",
+  exit: "low",
+  format: "txt",
+  out: "",
+  threshold: "low",
+  ignore: ["Config.CSWH"],
+  ignore_files: [""],
+  version: false
+]

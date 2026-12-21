@@ -1,0 +1,71 @@
+# Production on one VPS: API (this repo), LiveKit SFU and coturn. Postgres+PostGIS can run here
+# too (below) or be a managed database; nginx runs on the host (deploy/nginx/sosbharat.conf).
+#
+#   cp .env.example .env   # fill in every production value
+#   docker compose -f deploy/docker-compose.prod.yml up -d --build
+#   docker compose -f deploy/docker-compose.prod.yml run --rm api bin/migrate
+#   docker compose -f deploy/docker-compose.prod.yml run --rm api bin/sos_bharat eval "SosBharat.Release.seed()"
+name: sosbharat
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sosbharat
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: sosbharat
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sosbharat -d sosbharat"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: ..
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      BIND_IP: 0.0.0.0
+      TRUST_PROXY: "true"
+      DATABASE_URL: ecto://sosbharat:${POSTGRES_PASSWORD}@db/sosbharat
+    # Loopback only: nginx on the host terminates TLS and proxies here.
+    ports: ["127.0.0.1:4100:4100"]
+    depends_on:
+      db: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+
+  # Self-hosted LiveKit (Apache-2.0). Keys must match LIVEKIT_API_KEY / LIVEKIT_API_SECRET.
+  livekit:
+    image: livekit/livekit-server:latest  # pin a tested version
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    network_mode: host
+    volumes: ["./livekit.prod.yaml:/etc/livekit.yaml:ro"]
+
+  # coturn for 1:1 calls (TURN_SECRET must match --static-auth-secret).
+  coturn:
+    image: coturn/coturn:latest  # pin a tested version
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - -n
+      - --log-file=stdout
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49200
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET:?set TURN_SECRET}
+      - --realm=sosbharat.com
+      - --fingerprint
+      - --no-cli
+      - --no-multicast-peers
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+
+volumes:
+  db-data:

@@ -1,0 +1,16 @@
+# LiveKit (self-hosted, Apache-2.0). nginx proxies wss://rtc.<domain> to 127.0.0.1:7880.
+port: 7880
+bind_addresses: ["127.0.0.1"]
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 60000
+  use_external_ip: true
+# Replace with LIVEKIT_API_KEY: LIVEKIT_API_SECRET from .env (secret ≥ 32 characters).
+keys:
+  REPLACE_WITH_LIVEKIT_API_KEY: REPLACE_WITH_LIVEKIT_API_SECRET
+room:
+  empty_timeout: 300
+  max_participants: 50
+logging:
+  level: info

@@ -1,0 +1,33 @@
+# Without Docker: build the release on the server (`MIX_ENV=prod mix release`), copy it to
+# /opt/sosbharat, put the environment in /etc/sosbharat/api.env (mode 600), then:
+#   systemctl enable --now sosbharat-api
+#   sudo -u sosbharat /opt/sosbharat/bin/migrate
+[Unit]
+Description=SOS Bharat API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=sosbharat
+Group=sosbharat
+WorkingDirectory=/opt/sosbharat
+EnvironmentFile=/etc/sosbharat/api.env
+Environment=PHX_SERVER=true LANG=C.UTF-8 RELEASE_TMP=/tmp
+ExecStart=/opt/sosbharat/bin/sos_bharat start
+ExecStop=/opt/sosbharat/bin/sos_bharat stop
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=/opt/sosbharat/tmp
+
+[Install]
+WantedBy=multi-user.target
