@@ -56,7 +56,8 @@ defmodule SosBharatWeb.ApiSpec do
     |> OpenApiSpex.resolve_schema_modules()
   end
 
-  @public_prefixes ~w(/api/v1/config /api/v1/business-categories /api/v1/places/search /api/v1/stats/trust
+  @public_prefixes ~w(/api/v1/config /api/v1/business-categories /api/v1/places/search /api/v1/places/districts
+    /api/v1/stats/trust
     /api/v1/auth/otp /api/v1/auth/verify /api/v1/auth/refresh /api/v1/news /api/v1/admin/auth/login
     /api/v1/admin/auth/refresh /api/v1/admin/auth/logout /api/v1/admin/auth/setup /health
     /api/v1/shops /api/v1/search)

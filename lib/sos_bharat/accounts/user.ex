@@ -2,6 +2,8 @@ defmodule SosBharat.Accounts.User do
   @moduledoc "An app user. See docs/api.md §1 Accounts."
   use SosBharat.Schema
 
+  alias SosBharat.Geo.Districts
+
   @age_groups ~w(under_13 girl_13_18 boy_13_18 woman_18_35 man_18_35 woman_35_plus man_35_plus
     senior_woman_60_plus senior_man_60_plus)
   @professions ~w(student freelancer onlineSeller handicraftMaker tailor beautician foodSeller
@@ -9,9 +11,61 @@ defmodule SosBharat.Accounts.User do
     socialWorker privateSectorEmployee governmentEmployee businessOwner housewife retired
     unemployed other doctor nurse mechanic)
   @social_keys ~w(instagram twitter facebook linkedin youtube telegram)
+  # India's 36 states and union territories: the same list as the app's dropdown. City and state are
+  # mandatory (profile_complete); the city is one of the state's districts (Geo.Districts) and they are a moderator's range (docs/moderation.md §1).
+  @states [
+    "Andaman and Nicobar Islands",
+    "Andhra Pradesh",
+    "Arunachal Pradesh",
+    "Assam",
+    "Bihar",
+    "Chandigarh",
+    "Chhattisgarh",
+    "Dadra and Nagar Haveli and Daman and Diu",
+    "Delhi",
+    "Goa",
+    "Gujarat",
+    "Haryana",
+    "Himachal Pradesh",
+    "Jammu and Kashmir",
+    "Jharkhand",
+    "Karnataka",
+    "Kerala",
+    "Ladakh",
+    "Lakshadweep",
+    "Madhya Pradesh",
+    "Maharashtra",
+    "Manipur",
+    "Meghalaya",
+    "Mizoram",
+    "Nagaland",
+    "Odisha",
+    "Puducherry",
+    "Punjab",
+    "Rajasthan",
+    "Sikkim",
+    "Tamil Nadu",
+    "Telangana",
+    "Tripura",
+    "Uttar Pradesh",
+    "Uttarakhand",
+    "West Bengal"
+  ]
+  @state_by_key Map.new(@states, &{String.downcase(&1), &1})
 
   def age_groups, do: @age_groups
   def professions, do: @professions
+  def states, do: @states
+
+  @doc "Canonical state name for any capitalisation of a listed state, or nil."
+  def canonical_state(name) when is_binary(name),
+    do: Map.get(@state_by_key, name |> squish() |> String.downcase())
+
+  def canonical_state(_), do: nil
+
+  @doc "Trims a city and collapses inner whitespace (\"  New   Delhi \" -> \"New Delhi\")."
+  def squish(text) when is_binary(text), do: text |> String.split() |> Enum.join(" ")
+  def squish(nil), do: nil
 
   schema "users" do
     field :phone, :string
@@ -74,8 +128,7 @@ defmodule SosBharat.Accounts.User do
     |> validate_format(:email, ~r/^[^\s@]+@[^\s@]+\.[^\s@]+$/)
     |> validate_inclusion(:age_group, @age_groups)
     |> validate_inclusion(:profession, @professions)
-    |> validate_length(:city, max: 100)
-    |> validate_length(:state, max: 100)
+    |> validate_place()
     |> validate_format(:pincode, ~r/^\d{6}$/)
     |> validate_inclusion(:locale, ~w(en hi gu))
     |> validate_inclusion(:default_app, ~w(sos news community))
@@ -89,6 +142,45 @@ defmodule SosBharat.Accounts.User do
         end)
 
       if bad == [], do: [], else: [socials: "has unknown keys or values that are too long"]
+    end)
+  end
+
+  @doc "Normalises and checks city/state changes (profile and admin edits)."
+  def validate_place(cs) do
+    cs
+    |> update_change(:city, &squish/1)
+    |> update_change(:state, &(canonical_state(&1) || &1))
+    |> validate_inclusion(:state, @states,
+      message: "must be one of India's states or union territories"
+    )
+    |> no_clearing([:city, :state])
+    |> validate_district()
+  end
+
+  # The city is a district of the state (LGD list), stored in its official spelling. Checked when
+  # either changes, so a v2 user with a free-text city can still edit other fields.
+  defp validate_district(%{valid?: true} = cs) do
+    if Map.has_key?(cs.changes, :city) or Map.has_key?(cs.changes, :state) do
+      state = get_field(cs, :state)
+
+      case Districts.canonical(state, get_field(cs, :city)) do
+        nil -> add_error(cs, :city, "must be a district of %{state}", state: state)
+        name -> put_change(cs, :city, name)
+      end
+    else
+      cs
+    end
+  end
+
+  defp validate_district(cs), do: cs
+
+  # City and state are mandatory once given: a PATCH may change them but not clear them. (Not
+  # validate_required: users from v2 without them must still be able to change other fields.)
+  defp no_clearing(cs, fields) do
+    Enum.reduce(fields, cs, fn f, cs ->
+      if Map.has_key?(cs.changes, f) and cs.changes[f] in [nil, ""],
+        do: add_error(cs, f, "can't be blank", validation: :required),
+        else: cs
     end)
   end
 
@@ -115,8 +207,14 @@ defmodule SosBharat.Accounts.User do
     |> validate_number(:daily_comment_limit, greater_than_or_equal_to: 0, less_than: 100_000)
   end
 
-  def profile_complete?(%__MODULE__{name: name, age_group: ag}),
-    do: is_binary(name) and name != "" and is_binary(ag)
+  # City must be a listed district: users from v2 with a free-text city ("Bangalore") are sent back
+  # to the profile step once to pick theirs.
+  def profile_complete?(%__MODULE__{name: name, age_group: ag, city: city, state: state}),
+    do:
+      filled?(name) and is_binary(ag) and is_binary(city) and
+        Districts.canonical(state, city) == city
+
+  defp filled?(v), do: is_binary(v) and String.trim(v) != ""
 
   def community_allowed?(%__MODULE__{age_group: "under_13"}), do: false
   def community_allowed?(%__MODULE__{}), do: true

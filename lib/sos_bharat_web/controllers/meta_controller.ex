@@ -86,5 +86,13 @@ defmodule SosBharatWeb.MetaController do
 
   def places_search(_conn, _), do: {:error, {:validation, %{q: ["must be 2-60 characters"]}}}
 
+  @doc "Districts of a state (any capitalisation) for the profile's city picker. Unknown state: []."
+  def districts(conn, %{"state" => state}) when is_binary(state) do
+    state = SosBharat.Accounts.User.canonical_state(state)
+    etag_json(conn, %{data: SosBharat.Geo.Districts.for_state(state)}, 86_400)
+  end
+
+  def districts(_conn, _), do: {:error, {:validation, %{state: ["is required"]}}}
+
   def trust(conn, _), do: etag_json(conn, SosBharat.Safety.trust_stats(), 300)
 end

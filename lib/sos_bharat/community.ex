@@ -275,7 +275,7 @@ defmodule SosBharat.Community do
          {:ok, business} <- business_fields(user, params["kind"] || "post"),
          {:ok, typed} <- typed_fields(user, params["kind"] || "post", params["details"], nil) do
       cs =
-        %Post{user_id: user.id, geo: geo, media_keys: keys}
+        %Post{user_id: user.id, geo: geo, media_keys: keys, state: user.state, city: user.city}
         |> Ecto.Changeset.change(Map.merge(business, typed))
         |> Post.changeset(params)
         |> no_phone_for_minors(user)

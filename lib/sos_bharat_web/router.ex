@@ -54,6 +54,7 @@ defmodule SosBharatWeb.Router do
     get "/config", MetaController, :config
     get "/business-categories", MetaController, :business_categories
     get "/places/search", MetaController, :places_search
+    get "/places/districts", MetaController, :districts
     get "/stats/trust", MetaController, :trust
 
     post "/auth/otp", AuthController, :otp

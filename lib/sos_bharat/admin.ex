@@ -516,6 +516,7 @@ defmodule SosBharat.Admin do
       |> User.admin_changeset(Map.drop(params, ["status"]))
       |> Ecto.Changeset.cast(params, [:name, :city, :state, :is_ambassador])
       |> Ecto.Changeset.validate_length(:name, max: 100)
+      |> User.validate_place()
 
     cs =
       case Ecto.Changeset.get_change(cs, :is_ambassador) do

@@ -20,7 +20,8 @@ All tables have `inserted_at`, `updated_at` (utc_datetime_usec) unless noted. `g
 ### Accounts
 - **users**: id, phone (unique, E.164), name, email, avatar_key, age_group
   (`under_13|girl_13_18|boy_13_18|woman_18_35|man_18_35|woman_35_plus|man_35_plus|senior_woman_60_plus|senior_man_60_plus`),
-  dob, profession (v2 keys), city, state, pincode, locale (`en|hi|gu`), default_app (`sos|news|community`),
+  dob, profession (v2 keys), city, state (both mandatory: state is one of the 36 states/UTs, city one of its
+  districts from the LGD list, [moderation.md](moderation.md) §1), pincode, locale (`en|hi|gu`), default_app (`sos|news|community`),
   role (`user|volunteer|ambassador|adviser`), status (`active|blocked|delete_requested`),
   is_volunteer (bool, default true: v2 `availableForCommunity`), auto_notify_nearby (bool, true),
   sos_share_video (bool, true), sos_record (bool, false), sos_silent_default (bool, false),
@@ -68,7 +69,8 @@ All tables have `inserted_at`, `updated_at` (utc_datetime_usec) unless noted. `g
 
 ### Community
 - **posts**: id, user_id, kind (`post|business|testimonial` + typed kinds `job|help|classified|offer|alert|issue|event|request`),
-  title (≤200), body (≤5000), media_keys (text[] ≤4), video_url, geo, cell, show_location, tags (text[]),
+  title (≤200), body (≤5000), media_keys (text[] ≤4), video_url, geo, cell, state and city (the author's when posted;
+  moderators' range, [moderation.md](moderation.md) §1), show_location, tags (text[]),
   business_category, whatsapp, shop_id (business/offer posts → shops), details (jsonb, per kind, default `{}`),
   expires_at (nullable), priority (`low|medium|high`), likes_count, comments_count, shares_count,
   status (`active|hidden|deleted`), deleted_at, search (tsvector, GIN). Partial indexes on active posts: GiST geo,
@@ -116,6 +118,7 @@ All tables have `inserted_at`, `updated_at` (utc_datetime_usec) unless noted. `g
 | GET | `/api/v1/config` | public. `{ sos: {cancel_seconds:10, volunteer_delay_seconds:180, nearby_radius_m:1000}, media: {livekit_url}, maps: {tile_url, attribution}, media_cdn_url, features: {...}, version: {latest, minimum, force_update, store_urls}, server_time }`. Query `platform`, `app_version`, `device_uid` (tester override). ETag. |
 | GET | `/api/v1/business-categories` | public, ETag |
 | GET | `/api/v1/places/search?q=` | public; pincode/city lookup from `pincodes` |
+| GET | `/api/v1/places/districts?state=` | public; `[{code, name}]` the state's districts (LGD code and official name, sorted by name) for the profile's city picker. Any capitalisation of the state; unknown → `[]`. ETag, cached 1 day. |
 | GET | `/api/v1/openapi.json` | public |
 
 ### 2.2 Auth
@@ -127,14 +130,14 @@ All tables have `inserted_at`, `updated_at` (utc_datetime_usec) unless noted. `g
 | POST | `/auth/logout` | 🔒 revokes this device's refresh tokens, clears its push token. |
 | POST | `/auth/logout-others` | 🔒 |
 
-`user` (private view) = all user fields relevant to the owner, plus `profile_complete` (name and age_group set),
+`user` (private view) = all user fields relevant to the owner, plus `profile_complete` (name and age_group set, and city is a district of state),
 `community_allowed` (age_group ≠ under_13), `counts: {contacts, volunteer_places}`.
 
 ### 2.3 Me (profile, settings, devices)
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/me` | private user view |
-| PATCH | `/me` | name, email, age_group, dob, profession, city, state, pincode, locale, default_app, socials, `referral_code` (only once) |
+| PATCH | `/me` | name, email, age_group, dob, profession, city, state (can be changed, not cleared; 422 unless state is listed and city is one of its districts), pincode, locale, default_app, socials, `referral_code` (only once) |
 | PATCH | `/me/settings` | is_volunteer, auto_notify_nearby, sos_share_video, sos_record, sos_silent_default, available_for_paid_service |
 | PUT | `/me/avatar` | `{upload_id}` from §2.9 |
 | GET | `/me/neighbourhood?lat&lng` | `{cell, cells: [9], stats: {volunteers_active_7d, shops, posts_7d}}`; home cell unless lat/lng given |
