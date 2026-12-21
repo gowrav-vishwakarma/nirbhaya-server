@@ -18,7 +18,7 @@ done
 TTY_FLAGS=()
 if [ -t 0 ] && [ -t 1 ]; then TTY_FLAGS=(-it); fi
 
-exec docker run --rm "${TTY_FLAGS[@]}" \
+exec docker run --rm ${TTY_FLAGS[@]+"${TTY_FLAGS[@]}"} \
   --network host \
   --user "$(id -u):$(id -g)" \
   -e HOME=/cache/home \
@@ -27,7 +27,7 @@ exec docker run --rm "${TTY_FLAGS[@]}" \
   -e MIX_ENV="${MIX_ENV:-dev}" \
   -e LANG=C.UTF-8 \
   ${PORT:+-e PORT="$PORT"} \
-  "${ENV_FLAGS[@]}" \
+  ${ENV_FLAGS[@]+"${ENV_FLAGS[@]}"} \
   -v sosbharat-v3-elixir-cache:/cache \
   -v "$ROOT":/app -w /app \
   "$IMAGE" mix "$@"
