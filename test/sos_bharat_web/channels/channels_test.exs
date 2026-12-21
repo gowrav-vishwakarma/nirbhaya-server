@@ -94,4 +94,25 @@ defmodule SosBharatWeb.ChannelsTest do
     assert_push "event_created", %{sos_event_id: id}
     assert id == e.id
   end
+
+  test "an area admin's admin:sos stream carries only SOS in its districts" do
+    reader = admin(["sos.read"])
+
+    {:ok, reader} =
+      SosBharat.Admin.update_admin(admin(), reader, %{
+        "scope" => "area",
+        "areas" => [%{"kind" => "district", "state" => "Rajasthan", "city" => "Jaipur"}]
+      })
+
+    {:ok, s} = connect(AdminSocket, %{"token" => admin_token(reader)})
+    {:ok, _, _} = subscribe_and_join(s, "admin:sos", %{})
+
+    pune = user(city: "Pune", state: "Maharashtra")
+    {:ok, _, _} = SosBharat.Safety.Sos.create(pune, %{"countdown_s" => 5}, "adm-chan-0002")
+    refute_push "event_created", _, 200
+
+    {:ok, e, _} = SosBharat.Safety.Sos.create(user(), %{"countdown_s" => 5}, "adm-chan-0003")
+    assert_push "event_created", %{sos_event_id: id}
+    assert id == e.id
+  end
 end

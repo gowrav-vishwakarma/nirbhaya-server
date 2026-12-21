@@ -2,20 +2,32 @@ defmodule SosBharatWeb.Admin.OpsController do
   @moduledoc "Admin: stats, SOS monitor, users, posts/reports, config, audit, broadcast."
   use SosBharatWeb, :controller
   alias SosBharat.{Accounts, Admin, AuditLog, Community, Repo}
+  alias SosBharat.Moderation.Scope
   alias SosBharat.Safety.Sos
 
   defp permit(conn, perm), do: Policy.authorize(:admin, admin(conn), perm)
+
+  # A scoped admin gets 404 for anything outside their districts/states (docs/moderation.md).
+  defp in_scope(conn, resource, id) do
+    if Scope.visible?(admin(conn), resource, id), do: :ok, else: {:error, :not_found}
+  end
+
   defp actor(conn), do: {:admin, admin(conn).id}
 
   # ---------------------------------------------------------------- stats
   def stats(conn, params) do
-    with :ok <- permit(conn, "stats.read"), do: json(conn, Admin.stats(params))
+    with :ok <- permit(conn, "stats.read"), do: json(conn, Admin.stats(params, admin(conn)))
+  end
+
+  def heatmap(conn, params) do
+    with :ok <- permit(conn, "stats.read"),
+         do: json(conn, Admin.sos_heatmap(params, admin(conn)))
   end
 
   # ---------------------------------------------------------------- SOS
   def sos_index(conn, params) do
     with :ok <- permit(conn, "sos.read"),
-         {:ok, rows, next} <- Admin.list_sos(params) do
+         {:ok, rows, next} <- Admin.list_sos(params, admin(conn)) do
       json(
         conn,
         Views.page(rows, next, &Views.sos_event(&1, %{owner: Views.user_summary(&1.user)}))
@@ -25,6 +37,7 @@ defmodule SosBharatWeb.Admin.OpsController do
 
   def sos_show(conn, %{"id" => id}) do
     with :ok <- permit(conn, "sos.read"),
+         :ok <- in_scope(conn, :sos, int_id(id)),
          {:ok, d} <- Admin.sos_detail(id) do
       conn
       |> audit_phone_view("sos_events.show", d.owner && d.owner.id)
@@ -60,6 +73,7 @@ defmodule SosBharatWeb.Admin.OpsController do
   def sos_action(conn, %{"id" => id, "op" => action} = params) do
     with :ok <- permit(conn, "sos.manage"),
          true <- action in ~w(resolve cancel escalate) || {:error, :not_found},
+         :ok <- in_scope(conn, :sos, int_id(id)),
          e when not is_nil(e) <- Sos.get(id),
          {:ok, result} <- run_sos(action, e) do
       AuditLog.record(
@@ -97,6 +111,7 @@ defmodule SosBharatWeb.Admin.OpsController do
 
   def sos_media_token(conn, %{"id" => id}) do
     with :ok <- permit(conn, "sos.watch"),
+         :ok <- in_scope(conn, :sos, int_id(id)),
          e when not is_nil(e) <- Sos.get(id) do
       if SosBharat.Safety.SosEvent.open?(e) do
         a = admin(conn)
@@ -120,7 +135,7 @@ defmodule SosBharatWeb.Admin.OpsController do
   # ---------------------------------------------------------------- users
   def users(conn, params) do
     with :ok <- permit(conn, "users.read"),
-         {:ok, rows, next} <- Admin.list_users(params) do
+         {:ok, rows, next} <- Admin.list_users(params, admin(conn)) do
       conn
       |> audit_phone_view("users.index", Enum.map(rows, & &1.id))
       |> json(Views.page(rows, next, &Views.admin_user/1))
@@ -129,6 +144,7 @@ defmodule SosBharatWeb.Admin.OpsController do
 
   def user(conn, %{"id" => id}) do
     with :ok <- permit(conn, "users.read"),
+         :ok <- in_scope(conn, :users, int_id(id)),
          {:ok, d} <- Admin.user_detail(int_id(id)) do
       conn
       |> audit_phone_view("users.show", d.user.id)
@@ -151,6 +167,7 @@ defmodule SosBharatWeb.Admin.OpsController do
 
   defp with_user(conn, id, perm, fun) do
     with :ok <- permit(conn, perm),
+         :ok <- in_scope(conn, :users, int_id(id)),
          u when not is_nil(u) <- Accounts.get_user(int_id(id)),
          do: fun.(u)
   end
@@ -193,12 +210,13 @@ defmodule SosBharatWeb.Admin.OpsController do
   # ---------------------------------------------------------------- posts & reports
   def posts(conn, params) do
     with :ok <- permit(conn, "posts.read"),
-         {:ok, rows, next} <- Admin.list_posts(params),
+         {:ok, rows, next} <- Admin.list_posts(params, admin(conn)),
          do: json(conn, Views.page(rows, next, &Views.admin_post/1))
   end
 
   def moderate_post(conn, %{"id" => id} = params) do
     with :ok <- permit(conn, "posts.moderate"),
+         :ok <- in_scope(conn, :posts, int_id(id)),
          p when not is_nil(p) <- Repo.get(Community.Post, int_id(id)),
          {:ok, p} <- Admin.moderate_post(admin(conn), p, params),
          do: json(conn, Views.admin_post(p))
@@ -206,12 +224,13 @@ defmodule SosBharatWeb.Admin.OpsController do
 
   def reports(conn, params) do
     with :ok <- permit(conn, "posts.read"),
-         {:ok, rows, next} <- Admin.list_reports(params),
+         {:ok, rows, next} <- Admin.list_reports(params, admin(conn)),
          do: json(conn, Views.page(rows, next, &Views.report/1))
   end
 
   def resolve_report(conn, %{"id" => id} = params) do
     with :ok <- permit(conn, "posts.moderate"),
+         :ok <- in_scope(conn, :reports, int_id(id)),
          {:ok, r} <- Admin.resolve_report(admin(conn), int_id(id), params["action"]),
          do: json(conn, Views.report(Repo.preload(r, [post: :user, reporter: []], force: true)))
   end
@@ -230,7 +249,7 @@ defmodule SosBharatWeb.Admin.OpsController do
   # ---------------------------------------------------------------- audit, feedback, suggestions
   def audit(conn, params) do
     with :ok <- permit(conn, "audit.read"),
-         {:ok, rows, next} <- Admin.list_audit(params),
+         {:ok, rows, next} <- Admin.list_audit(params, admin(conn)),
          do: json(conn, Views.page(rows, next, &Views.audit/1))
   end
 
@@ -250,7 +269,7 @@ defmodule SosBharatWeb.Admin.OpsController do
 
   def feedback(conn, params) do
     with :ok <- permit(conn, "feedback.read"),
-         {:ok, rows, next} <- Admin.list_feedback(params) do
+         {:ok, rows, next} <- Admin.list_feedback(params, admin(conn)) do
       json(
         conn,
         Views.page(

@@ -17,6 +17,7 @@ defmodule SosBharatWeb.Router do
 
   pipeline :admin do
     plug SosBharatWeb.Plugs.AdminAuth
+    plug SosBharatWeb.Plugs.AdminGlobalOnly
   end
 
   scope "/health", SosBharatWeb do
@@ -232,6 +233,7 @@ defmodule SosBharatWeb.Router do
     post "/me/totp", MeController, :totp
 
     get "/stats/overview", OpsController, :stats
+    get "/stats/heatmap", OpsController, :heatmap
 
     get "/sos-events", OpsController, :sos_index
     get "/sos-events/:id", OpsController, :sos_show

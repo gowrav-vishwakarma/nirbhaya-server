@@ -23,6 +23,8 @@ config :sos_bharat,
   room_service: SosBharat.RoomServiceMock,
   news_sources: [SosBharat.NewsSourceMock],
   cache_enabled: false,
+  # Exact feed order in tests (a test sets `feed.shuffle` to check the shuffle itself).
+  feed_shuffle: 0.0,
   fixed_otps: %{}
 
 config :bcrypt_elixir, :log_rounds, 4

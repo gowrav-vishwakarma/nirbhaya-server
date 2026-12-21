@@ -19,6 +19,7 @@ defmodule SosBharat.Community.Post do
     # The author's state and city when posted: the range of city/state moderators (docs/moderation.md §1).
     field :state, :string
     field :city, :string
+    field :district_code, :integer
     field :show_location, :boolean, default: true
     field :tags, {:array, :string}, default: []
     field :business_category, :string

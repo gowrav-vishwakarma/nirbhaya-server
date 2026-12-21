@@ -18,13 +18,17 @@ defmodule SosBharat.Admin.AdminUser do
     field :setup_token_hash, :binary, redact: true
     field :setup_expires_at, :utc_datetime_usec
     field :legacy_id, :integer
+    # docs/moderation.md: `global`, or `area` = only what is inside their grants.
+    field :scope, :string, default: "global"
+    has_many :grants, SosBharat.Moderation.Grant, foreign_key: :admin_id
     timestamps()
   end
 
   def changeset(a, attrs) do
     a
-    |> cast(attrs, [:email, :name, :phone, :role_id, :status])
+    |> cast(attrs, [:email, :name, :phone, :role_id, :status, :scope])
     |> validate_required([:email, :name])
+    |> validate_inclusion(:scope, ~w(global area))
     |> update_change(:email, &(&1 |> String.trim() |> String.downcase()))
     |> validate_format(:email, ~r/^[^\s@]+@[^\s@]+$/)
     |> validate_length(:email, max: 160)

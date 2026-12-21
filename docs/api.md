@@ -210,7 +210,7 @@ All tables have `inserted_at`, `updated_at` (utc_datetime_usec) unless noted. `g
 ### 2.8 Community
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/posts/feed?lat&lng&q&category&kinds&cursor&limit` | 403 for under-13. Ranking from v2 §4.7 computed in SQL (radius 1000 km default, `ts_rank` for search, ≥3 chars). Cursor = opaque (score, id). `kinds` = comma list (default `post,business,testimonial`). Expired posts (`expires_at` past) are left out. |
+| GET | `/posts/feed?lat&lng&q&category&kinds&cursor&limit` | 403 for under-13. Ranking from v2 §4.7 computed in SQL (radius 1000 km default, `ts_rank` for search, ≥3 chars). Cursor = opaque (ref time, score, id, shuffle seed). **Shuffle**: each refresh (no cursor) picks a random seed, and every score is multiplied by 1 ± `feed.shuffle` (config, 0–0.5, default 0.12) using a per-post hash of the seed, so refreshes differ a little while paging within one refresh stays exact. Off for searches (`q`). `kinds` = comma list (default `post,business,testimonial`). Expired posts (`expires_at` past) are left out. |
 | GET | `/posts/{id}` | public (share link) |
 | GET | `/users/{id}/posts` | cursor |
 | POST | `/posts` | `{kind, title, body, upload_ids[≤4], video_url?, lat, lng, place_id?, show_location, tags?, details?}`; daily_post_limit enforced (429 + `code: daily_limit`). Business kind needs an active shop (§5). Typed kinds need `details` and must be enabled (§3a). |
@@ -275,7 +275,7 @@ The admin API uses its own token audience `admin` with its own signing key. Acce
 | GET | `/admin/suggestions?topic&cursor` | `feedback.read` | |
 | GET | `/admin/feedback?rating_lte&cursor` | `feedback.read` | SOS ratings. |
 | GET/POST/PATCH/DELETE | `/admin/search-synonyms[/{id}]?q&cursor` | `config.write` | §7.2. `{term, canonical}`, both stored normalised (lowercase, punctuation removed); `term` is unique (422 `validation_failed` on a duplicate). Audit: `search_synonym.created|updated|deleted`. |
-| GET/PUT | `/admin/config`, `/admin/config/{key}` | `config.read` / `config.write` | Typed keys, each with a schema: sos.cancel_seconds, sos.volunteer_delay_seconds, sos.nearby_radius_m, sos.wider_radius_factor, sos.auto_resolve_hours, retention.sos_location_days, app.version.*, review_accounts, maps.tile_url, features.* |
+| GET/PUT | `/admin/config`, `/admin/config/{key}` | `config.read` / `config.write` | Typed keys, each with a schema: sos.cancel_seconds, sos.volunteer_delay_seconds, sos.nearby_radius_m, sos.wider_radius_factor, sos.auto_resolve_hours, retention.sos_location_days, app.version.*, review_accounts, maps.tile_url, feed.shuffle, features.* |
 | GET/POST/PATCH/DELETE | `/admin/admins[/{id}]` | `admins.manage` | Creating an admin returns a one-time setup link. |
 | GET/POST/PATCH/DELETE | `/admin/roles[/{id}]`, GET `/admin/permissions` | `admins.manage` | |
 | GET | `/admin/audit-log?actor_type&actor_id&action&target_type&target_id&from&to&cursor` | `audit.read` | |
@@ -292,22 +292,26 @@ Seeds: one `super_admin` with email `admin@sosbharat.local` and a password the s
 Each admin has a **scope**: either `global` or **one or more areas**. Area admins see and act only on data inside their area.
 This is enforced on the server for every admin endpoint and channel, not just hidden in the UI.
 
-- **Data**:
-  - `admin_areas(id, admin_id, label, kind: circle|polygon, center geography(Point)?, radius_m?, geom geography(MultiPolygon))`.
-    A circle is stored as `ST_Buffer` too, so every check is one `ST_Intersects`. Use a GiST index.
+- **Data** (no geo: ranges are LGD district codes and state names, see [moderation.md](moderation.md) §1):
   - `admins.scope` (`global|area`). An admin with scope `area` and no areas sees nothing.
-  - District and pincode boundaries come later, from open data. In v3.0 areas are drawn on the map (circle or polygon, ≤ 20 points, ≤ 50 km across).
-- **Which rows are "in the area"** (one `SosBharat.Admin.Scope.apply(query, resource, admin)` used by every admin query):
+  - Areas are `moderator_grants` rows with `admin_id`: `level` `district` (`state` + `district_code`) or `state`.
+    At most 20 per admin. `PATCH /admin/admins/{id}` with `scope` and `areas: [{kind: "district", state, district_code | city}
+    | {kind: "state", state}]` replaces them all; an unknown state, or a district not in that state, is 422 and nothing changes.
+  - Admin JSON carries `scope` and `areas: [{id, kind, label, state, district_code, city}]` (label "Jaipur, Rajasthan" or "Rajasthan").
+  - `users`, `posts` and `sos_events` carry `state` and `district_code` (indexed). Posts copy the author's at creation,
+    SOS events the owner's (DB trigger).
+- **Which rows are "in the area"** (one `SosBharat.Moderation.Scope.apply(query, resource, admin)` used by every admin query;
+  always `district_code IN (...) OR state IN (...)`):
 
   | Resource | Inside when |
   |---|---|
-  | SOS events (live, history, detail, feedback) | the SOS start location is inside (later movement doesn't matter) |
-  | Users | home place, or any volunteer place, is inside. Searching by phone or SOS ID for someone outside returns 404. |
-  | Posts, comments, reports | post location is inside |
-  | Shops, orders | shop location is inside |
-  | Stats, charts | computed only from rows inside |
-  | Broadcast notifications | audience limited to users whose home place is inside |
-  | News, config, storage, roles, admins, point rules, search synonyms, job categories, banned phrases | **global admins only** (403 for area admins whatever their permissions) |
+  | SOS events (live, history, detail, actions, media token) | the owner's district/state when the SOS started |
+  | Users | profile district/state. Detail or actions for someone outside return 404. |
+  | Posts, comments, reports | the post's district/state (the author's at posting time) |
+  | Shops, orders | the shop owner's district/state |
+  | Stats, charts, SOS heatmap (`GET /admin/stats/heatmap`, counts per geohash-6 cell) | computed only from rows inside |
+  | Broadcast notifications | audience limited to users inside |
+  | News, config, storage, roles, permissions, admins, point rules, search synonyms, post categories, banned phrases, leaderboard, care, suggestions | **global admins only** (403 `global_only` for area admins whatever their permissions) |
   | Audit log | area admins see only their own actions |
 
 - **Channel** `admin:sos` only pushes events inside the admin's area. Watching a single SOS checks the area too.
@@ -325,10 +329,10 @@ This is enforced on the server for every admin endpoint and channel, not just hi
     and super admins get a daily summary of reveals by area admin.
   - Area admins can't export bulk data.
 - **Admin UI**:
-  - Admins page: pick role, set scope, and draw the area on the map (circle: tap a centre and drag the radius; polygon: tap
-    points), with a list of areas and labels.
+  - Admins page: pick role, set scope, and add areas by picking a state and optionally one of its districts
+    (`GET /places/districts`), with a list of areas and labels.
   - The top bar shows an "Area: <label>" chip for area admins.
-  - Maps open fitted to the area, and lists, stats and live SOS only show what's inside.
+  - Lists, stats, maps and live SOS only show what's inside.
 - **Tests**:
   - per resource, a row inside and a row outside the area (inside returns 200; outside returns 404 for detail and is absent from lists)
   - channel filtering

@@ -1,38 +1,46 @@
-# Moderators: geography, ranks and controls (v3)
+# Moderators: ranges, ranks and controls (v3)
 
 Status: design for review, 2026-12-21. Extends [api.md](api.md) §2.12a (area-scoped admins) and
 [product-plan.md](product-plan.md) Pillar 6 ("neighbourhood moderators").
 
 Decisions taken (2026-12-21):
 
-- **One system** for staff (admin-console accounts) and community moderators (app users). Same rights
-  catalogue, same jurisdictions, same controls.
-- **Simple geography from the profile**: area → city → state → national. **City and state are mandatory** on
-  every user profile, and they are the range. The city is picked from the state's **districts** (official LGD list,
-  ~790), so everyone in a district has the same spelling. No boundary data, no polygons.
-- **Promotion**: the area rank is granted automatically at a points threshold. City and state ranks make a
-  user *eligible* and an admin approves. National is always appointed by an admin.
-- **Area rank rights**: review reports and remove comments. Higher ranks add more (below).
+- **One system** for staff (admin accounts) and community moderators (app users). Same rights
+  catalogue, same ranges, same controls. **Where they work differs**:
+  - **Staff** (any admin role, including SOS responders and patrol teams, who are always admin accounts and never
+    community users) work in the **admin console**.
+  - **Community moderators never use the admin console.** They get a full **Moderate** section in the app (§6)
+    with every tool their rights allow.
+  - Ambassadors and community leaders keep their badges. A badge is not a grant.
+- **Ranges are plain ids, no geo search**: `district_code` (official LGD code) → `state` → national. Every range check is
+  `x.district_code IN (...) OR x.state IN (...)` on an indexed column. No geohash cells, no radius, no polygons, no
+  PostGIS in any moderation or scoping query.
+- **City and state are mandatory** on every user profile. The city is picked from the state's **districts** (LGD,
+  ~790), and the profile stores the district's `district_code`. That is the user's range.
+- **Promotion**: the first (district) rank is granted automatically at a points threshold. Higher ranks make a user
+  *eligible* and an admin approves. National is always appointed by an admin.
+- **First-rank rights**: review reports and remove comments. Higher ranks add more (below).
 
-## 1. Jurisdictions
+## 1. Ranges
 
 | Level | Range | Matches content when |
 |---|---|---|
-| `area` | The moderator's neighbourhood: home geohash-6 cell + 8 neighbours (`Neighbourhood`, ~3 km) | the post's `cell` is one of those cells |
-| `city` | `{state, city}` (city = a district) | the post's `state` and `city` are equal |
-| `state` | `{state}` | the post's `state` is equal |
+| `district` | `district_code` (state implied) | the row's `district_code` is equal |
+| `state` | `state` | the row's `state` is equal (all its districts) |
 | `national` | everything | always |
 
 - **Profile**: `state` must be one of India's 36 states/UTs (the same list as the app's dropdown, kept on the
-  server too). `city` must be one of that state's districts, stored in its official spelling. The districts come from
-  the Local Government Directory (`priv/data/lgd_districts.csv`, compiled into `SosBharat.Geo.Districts`; update by
-  replacing the file). `profile_complete` needs both, so users who lack them, or have a free-text v2 city that isn't a
-  district ("Bangalore"), are sent back once to the profile step by the app's existing redirect.
-- **Content** records its author's `state` and `city` when it is created (`posts.state`, `posts.city`). Comments and
+  server too). `city` must be one of that state's districts, stored in its official spelling, and `users.district_code`
+  is set from it. The districts come from the Local Government Directory (`priv/data/lgd_districts.csv`, compiled into
+  `SosBharat.Geo.Districts`; update by replacing the file). `profile_complete` needs both, so users who lack them, or
+  have a free-text v2 city that isn't a district ("Bangalore"), are sent back once to the profile step.
+- **Content** records its author's `state`, `city` and `district_code` when it is created (`posts.*`). Comments and
   reports follow their post. Moving city later doesn't move old posts.
-- **Picker**: `GET /places/districts?state=` lists a state's districts for the app's city field and the admin pickers.
-- **Staff** use the same levels. The drawn areas of §2.12a (admin UI already built) stay as an optional extra
-  for an `area` grant.
+- **SOS events** record the owner's `state` and `district_code` on insert (DB trigger `sos_events_place`). The SOS
+  itself still alerts by distance (helpers nearby); only *who may see it in the console* uses the district.
+- **Users** are in range by their profile `district_code`/`state`. **Shops and orders** by the shop owner's.
+- **Picker**: `GET /places/districts?state=` lists a state's districts (with LGD codes) for the app's city field and
+  the admin pickers.
 
 ## 2. Moderator grants
 
@@ -40,21 +48,21 @@ One table for both kinds of holder:
 
 ```
 moderator_grants(
-  id, holder_type: admin|user, admin_id?, user_id?,
-  level: area|city|state|national,
-  state?, city?, area_cells text[]?, area_geom?, -- the jurisdiction (area: home neighbourhood cells, or drawn for staff)
-  rights text[],                              -- copied from the level's template when granted
+  id, admin_id? | user_id?,                   -- exactly one
+  level: district|state|national,
+  state?, district_code?, label,              -- the range
+  rights text[],                              -- copied from the rank template when granted
   removed_rights text[],                      -- "restrict": rights taken away from this holder
   source: points|appointed,
   status: active|suspended|revoked, suspended_until?, reason?,
   granted_by_admin_id?, inserted_at, updated_at)
 ```
 
-- A holder can have several grants (e.g. a staff member for two districts). Effective rights in a place =
-  union over the active grants whose shape contains it, minus `removed_rights`.
-- **Staff**: their role still decides which console features they see. Grants add the geography, replacing
-  §2.12a's `admin_areas` (an `area` grant with a drawn shape is exactly that). `admins.scope = global` keeps today's
-  behaviour; `scoped` limits every admin query to the union of their grants through one `Moderation.Scope.apply/3`.
+- A holder can have several grants (e.g. a staff member for two districts). Effective rights for a row =
+  union over the active grants whose range matches it, minus `removed_rights`.
+- **Staff**: their role still decides which console features they see. Grants add the range.
+  `admins.scope = global` sees everything; `area` limits every admin query, stats, broadcast audience and the
+  `admin:sos` channel to the union of their grants through `SosBharat.Moderation.Scope` (built, phase 2).
 - **Community**: rights come only from grants. Nothing changes for users without one.
 
 ## 3. Rights and ranks
@@ -72,12 +80,14 @@ Rights catalogue (community and staff):
 
 Default rank templates (editable in admin settings, `moderation.ranks`):
 
-| Rank | Rights | Mute up to |
-|---|---|---|
-| area | reports.review, comments.remove | — |
-| city | + posts.hold, users.mute | 24 h |
-| state | + actions.reverse, moderators.flag | 7 days |
-| national | all | 30 days |
+| Rank | Range | Rights | Mute up to |
+|---|---|---|---|
+| district 1 | own district | reports.review, comments.remove | — |
+| district 2 | own district | + posts.hold, users.mute | 24 h |
+| state | own state | + actions.reverse, moderators.flag | 7 days |
+| national | everything | all | 30 days |
+
+Ranks grow inside a district first (1 → 2), then widen the range (state, national).
 
 Changing a template applies to new grants; an admin can re-apply it to existing grants of that rank in one action.
 
@@ -87,14 +97,14 @@ Settings (`moderation.thresholds`, all editable):
 
 | Rank | Points | Also needs |
 |---|---|---|
-| area | 500 | account ≥ 30 days, phone verified, a home place, not blocked or muted in the last 90 days |
-| city | 3,000 | area rank held ≥ 60 days, reversal rate below the limit |
-| state | 15,000 | city rank held ≥ 90 days, reversal rate below the limit |
+| district 1 | 500 | account ≥ 30 days, phone verified, profile district set, not blocked or muted in the last 90 days |
+| district 2 | 3,000 | district 1 held ≥ 60 days, reversal rate below the limit |
+| state | 15,000 | district 2 held ≥ 90 days, reversal rate below the limit |
 | national | — | appointed only |
 
-- A daily Oban job grants `area` automatically, with a push notification. For city and state it creates a
-  `moderator_nominations` row (pending), and admins approve (picking the district/state, suggested from the user's
-  profile) or decline.
+- A daily Oban job grants `district 1` automatically (range = the user's profile district), with a push
+  notification. For district 2 and state it creates a `moderator_nominations` row (pending), and admins approve or
+  decline.
 - Points stay the existing `users.points` total. No new points pipeline.
 
 ## 5. Controls against misuse
@@ -102,14 +112,14 @@ Settings (`moderation.thresholds`, all editable):
 Per holder, from the admin console (every change audit-logged, with a reason, and the holder is notified):
 
 - **Suspend** all rights, until a date or indefinitely. **Revoke** a grant.
-- **Restrict**: remove some rights (`removed_rights`), or narrow the jurisdiction.
+- **Restrict**: remove some rights (`removed_rights`), or narrow the range (state → one district).
 - **Demote** ("dilute"): move a grant down a rank, which takes the lower template's rights.
 - **Block promotion** for the holder.
 
 Global settings (`moderation.*`):
 
 - `moderation.enabled` (kill switch for all community moderation) and `moderation.auto_promote`.
-- Daily action caps per rank (e.g. area: 30 removals/day).
+- Daily action caps per rank (e.g. district 1: 30 removals/day).
 - **Auto-suspend**: if more than X% of a moderator's last N actions are reversed by staff or a higher rank,
   their grants are suspended pending review.
 - Optional negative point rule `moderator_misuse`.
@@ -119,9 +129,11 @@ reversed_at?)`, which feeds undo, the reversal rate and the audit log (`actor {:
 
 ## 6. API (outline)
 
-- App: `GET /mod/me` (grants, rights, caps left), `GET /mod/reports`, `POST /mod/reports/{id}/resolve`,
+- App (community moderators; the admin console is never used by them): a **Moderate** section in the app with
+  a report queue for their range, post/comment actions in place (remove comment, hold post, mute user), their
+  history with undo, rank, rights, caps left and suspension notices. Endpoints: `GET /mod/me` (grants, rights, caps left), `GET /mod/reports`, `POST /mod/reports/{id}/resolve`,
   `DELETE /mod/comments/{id}`, `POST /mod/posts/{id}/hold`, `POST /mod/users/{id}/mute`, `POST /mod/actions/{id}/reverse`.
-  Every call checks right + jurisdiction + caps + `moderation.enabled`.
+  Every call checks right + range (`district_code`/`state` equality) + caps + `moderation.enabled`.
 - Admin: `/admin/moderators` (list, filter by level/region/status/source; detail with actions),
   `POST /admin/moderators` (appoint), `PATCH /admin/moderators/{grant_id}` (suspend, restrict, demote, revoke),
   `/admin/moderator-nominations` (approve/decline), `GET /places/districts?state=` (picker). New permission: `moderators.manage`.
@@ -131,8 +143,9 @@ reversed_at?)`, which feeds undo, the reversal rate and the audit log (`actor {:
 1. **Mandatory state and district**: state list and LGD districts on the server, `profile_complete` needs both,
    `posts.state/city` filled on create (and backfilled from authors), `GET /places/districts?state=`, and the app's
    city field becomes a district picker.
-2. **Grants and scoped staff**: `moderator_grants`, `Moderation.Scope.apply` on admin queries and the SOS channel
-   (completes §2.12a), city/state pickers on the Admins page.
+2. **Grants and scoped staff** (server built): `moderator_grants`, `district_code` on users/posts/sos_events,
+   `Moderation.Scope` on admin queries, stats, broadcast and the SOS channel (replaces §2.12a's drawn areas),
+   district/state pickers on the Admins page.
 3. **Community moderators**: ranks and settings, promotion job and nominations, controls, `moderation_actions`,
    and the admin Moderators and Nominations pages.
 4. **App**: "Moderate" screen for holders (report queue, comment removal, rank and rights), promotion and suspension notices.
@@ -140,5 +153,5 @@ reversed_at?)`, which feeds undo, the reversal rate and the audit log (`actor {:
 ## 8. Open questions
 
 1. Should moderators be visible to users (badge on their posts), or anonymous?
-2. Should the city/state used for range be locked once a user holds a grant (so they can't "move" into another city)?
-   Proposal: changing city/state suspends city/state grants until an admin re-approves.
+2. Should the district/state used for range be locked once a user holds a grant (so they can't "move" into another city)?
+   Proposal: changing district/state suspends the user's grants until an admin re-approves.

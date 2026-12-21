@@ -58,7 +58,25 @@ defmodule SosBharat.Performance.ExplainTest do
   test "hot queries use their indexes", %{user: user, event_id: eid, seller: seller} do
     now = DateTime.utc_now()
     kinds = ~w(post business testimonial)
-    feed = [@lng, @lat, now, nil, nil, 1_000_000.0, nil, nil, 11, kinds, 600, 15_000.0, 400]
+
+    feed = [
+      @lng,
+      @lat,
+      now,
+      nil,
+      nil,
+      1_000_000.0,
+      nil,
+      nil,
+      11,
+      kinds,
+      600,
+      15_000.0,
+      400,
+      42,
+      0.12
+    ]
+
     feed_q = List.replace_at(feed, 3, "water")
 
     {:ok, search_args, _, _, _} =

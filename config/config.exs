@@ -23,7 +23,9 @@ config :sos_bharat,
   storage: SosBharat.Media.Storage.Local,
   room_service: SosBharat.Media.LiveKit.Twirp,
   news_sources: [SosBharat.News.Sources.Rss, SosBharat.News.Sources.Mediastack],
-  cache_enabled: true
+  cache_enabled: true,
+  # Feed shuffle strength (±share of a post's score), overridable in admin as `feed.shuffle`.
+  feed_shuffle: 0.12
 
 config :sos_bharat, Oban,
   engine: Oban.Engines.Basic,

@@ -666,6 +666,9 @@ defmodule SosBharatWeb.Views do
   # ------------------------------------------------------------------ admin
 
   def admin(a, permissions \\ nil) do
+    # Ranges (docs/moderation.md): `scope` global|area and its districts/states as `areas`.
+    a = SosBharat.Repo.preload(a, :grants)
+
     %{
       id: a.id,
       email: a.email,
@@ -680,6 +683,8 @@ defmodule SosBharatWeb.Views do
       totp_enabled: a.totp_enabled,
       last_login_at: a.last_login_at,
       setup_pending: not is_nil(a.setup_token_hash),
+      scope: a.scope,
+      areas: Enum.map(a.grants, &SosBharat.Moderation.Grant.to_area/1),
       permissions: permissions,
       inserted_at: a.inserted_at
     }

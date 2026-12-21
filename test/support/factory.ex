@@ -28,12 +28,23 @@ defmodule SosBharat.Factory do
         state: "Rajasthan"
       }
       |> struct(attrs)
+      |> with_district()
       |> Repo.insert!()
 
     user
     |> Ecto.Changeset.change(sos_id: user.sos_id || SosBharat.Accounts.SosId.generate())
     |> Repo.update!()
   end
+
+  # As the profile does: the LGD code of a (state, city) pair that is a district.
+  defp with_district(%User{district_code: nil} = u) do
+    case SosBharat.Geo.Districts.lookup(u.state, u.city) do
+      %{code: code} -> %{u | district_code: code}
+      nil -> u
+    end
+  end
+
+  defp with_district(u), do: u
 
   def device(%User{} = user, attrs \\ %{}) do
     %Device{
@@ -104,7 +115,10 @@ defmodule SosBharat.Factory do
       kind: "post",
       title: "Post #{System.unique_integer([:positive])}",
       body: "Hello",
-      geo: SosBharat.Geo.point(@lat + dlat, @lng)
+      geo: SosBharat.Geo.point(@lat + dlat, @lng),
+      state: user.state,
+      city: user.city,
+      district_code: user.district_code
     }
     |> struct(attrs)
     |> Repo.insert!()

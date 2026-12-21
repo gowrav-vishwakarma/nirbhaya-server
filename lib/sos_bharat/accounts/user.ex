@@ -77,6 +77,8 @@ defmodule SosBharat.Accounts.User do
     field :profession, :string
     field :city, :string
     field :state, :string
+    # LGD code of `city` (a district of `state`): the moderators' range (docs/moderation.md).
+    field :district_code, :integer
     field :pincode, :string
     field :locale, :string, default: "en"
     field :default_app, :string, default: "sos"
@@ -163,9 +165,9 @@ defmodule SosBharat.Accounts.User do
     if Map.has_key?(cs.changes, :city) or Map.has_key?(cs.changes, :state) do
       state = get_field(cs, :state)
 
-      case Districts.canonical(state, get_field(cs, :city)) do
+      case Districts.lookup(state, get_field(cs, :city)) do
         nil -> add_error(cs, :city, "must be a district of %{state}", state: state)
-        name -> put_change(cs, :city, name)
+        d -> cs |> put_change(:city, d.name) |> put_change(:district_code, d.code)
       end
     else
       cs

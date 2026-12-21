@@ -10,6 +10,7 @@ defmodule SosBharat.Admin do
   alias SosBharat.Admin.{AdminUser, RefreshToken, Role, RolePermission}
   alias SosBharat.Community.{Post, PostReport}
   alias SosBharat.Safety.{EmergencyContact, Place, SosAlert, SosEvent, SosFeedback, SosLocation}
+  alias SosBharat.Moderation.{Grant, Scope}
 
   @permissions ~w(stats.read sos.read sos.manage sos.watch users.read users.write users.block
     users.delete posts.read posts.moderate news.read news.write rewards.read rewards.write
@@ -316,7 +317,7 @@ defmodule SosBharat.Admin do
 
   # ------------------------------------------------------------------ admins & roles
 
-  def list_admins, do: Repo.all(from a in AdminUser, order_by: a.id, preload: :role)
+  def list_admins, do: Repo.all(from a in AdminUser, order_by: a.id, preload: [:role, :grants])
 
   @doc "First super admin of an installation (release task / seeds). Returns a setup link."
   def bootstrap_admin(email, name) do
@@ -330,21 +331,69 @@ defmodule SosBharat.Admin do
   def create_admin(actor, params) do
     token = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
 
-    %AdminUser{
-      setup_token_hash: Tokens.hash(token),
-      setup_expires_at: DateTime.add(Clock.now(), @setup_ttl_s)
-    }
-    |> AdminUser.changeset(params)
-    |> Repo.insert()
+    Repo.transaction(fn ->
+      with {:ok, a} <-
+             %AdminUser{
+               setup_token_hash: Tokens.hash(token),
+               setup_expires_at: DateTime.add(Clock.now(), @setup_ttl_s)
+             }
+             |> AdminUser.changeset(params)
+             |> Repo.insert(),
+           :ok <- put_areas(a, params, audit_actor(actor)) do
+        a
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
     |> case do
       {:ok, a} ->
-        AuditLog.record(audit_actor(actor), "admin.created", {:admin, a.id})
+        AuditLog.record(audit_actor(actor), "admin.created", {:admin, a.id}, areas_meta(params))
         base = Application.get_env(:sos_bharat, :admin_app_url, "http://localhost:9100")
-        {:ok, Repo.preload(a, :role), "#{base}/#/setup?token=#{token}"}
+        {:ok, Repo.preload(a, [:role, :grants]), "#{base}/#/setup?token=#{token}"}
 
       error ->
         error
     end
+  end
+
+  # An admin's areas (api.md §2.12a, docs/moderation.md): replaced as a whole when `areas` is given.
+  defp put_areas(%AdminUser{} = a, %{"areas" => areas}, actor) when is_list(areas) do
+    if length(areas) > 20 do
+      {:error, {:validation, %{areas: ["at most 20 areas"]}}}
+    else
+      granted_by = with {:admin, id} <- actor, do: id
+
+      changesets =
+        Enum.map(areas, fn attrs ->
+          %Grant{admin_id: a.id, granted_by_admin_id: granted_by, source: "appointed"}
+          |> Grant.admin_area_changeset(attrs)
+        end)
+
+      case Enum.find(changesets, &(not &1.valid?)) do
+        nil ->
+          Repo.delete_all(from g in Grant, where: g.admin_id == ^a.id)
+          Enum.each(changesets, &Repo.insert!/1)
+          :ok
+
+        bad ->
+          {:error, bad}
+      end
+    end
+  end
+
+  defp put_areas(_a, %{"areas" => _}, _actor),
+    do: {:error, {:validation, %{areas: ["must be a list"]}}}
+
+  defp put_areas(_a, _params, _actor), do: :ok
+
+  defp areas_meta(params) do
+    params
+    |> Map.take(["scope", "areas"])
+    |> Map.update("areas", nil, fn
+      areas when is_list(areas) -> Enum.map(areas, &(&1["label"] || &1["kind"]))
+      other -> other
+    end)
+    |> Map.reject(fn {_, v} -> is_nil(v) end)
   end
 
   defp audit_actor(%AdminUser{id: id}), do: {:admin, id}
@@ -354,17 +403,29 @@ defmodule SosBharat.Admin do
     if a.id == actor.id and Map.has_key?(params, "status") do
       {:error, {:unprocessable, "self_change", "You can't disable yourself."}}
     else
-      with {:ok, a} <- a |> AdminUser.changeset(Map.drop(params, ["email"])) |> Repo.update() do
-        if a.status == "disabled", do: revoke_admin_sessions(a.id)
+      Repo.transaction(fn ->
+        with {:ok, a} <- a |> AdminUser.changeset(Map.drop(params, ["email"])) |> Repo.update(),
+             :ok <- put_areas(a, params, {:admin, actor.id}) do
+          a
+        else
+          {:error, reason} -> Repo.rollback(reason)
+        end
+      end)
+      |> case do
+        {:ok, a} ->
+          if a.status == "disabled", do: revoke_admin_sessions(a.id)
 
-        AuditLog.record(
-          {:admin, actor.id},
-          "admin.updated",
-          {:admin, a.id},
-          Map.take(params, ["status", "role_id", "name"])
-        )
+          AuditLog.record(
+            {:admin, actor.id},
+            "admin.updated",
+            {:admin, a.id},
+            params |> Map.take(["status", "role_id", "name"]) |> Map.merge(areas_meta(params))
+          )
 
-        {:ok, Repo.preload(a, :role, force: true)}
+          {:ok, Repo.preload(a, [:role, :grants], force: true)}
+
+        error ->
+          error
       end
     end
   end
@@ -433,7 +494,8 @@ defmodule SosBharat.Admin do
 
   # ------------------------------------------------------------------ users
 
-  def list_users(params), do: Pagination.by_id_desc(users_query(params), params)
+  def list_users(params, admin \\ nil),
+    do: params |> users_query() |> Scope.apply(:users, admin) |> Pagination.by_id_desc(params)
 
   @doc false
   def users_query(params) do
@@ -571,7 +633,7 @@ defmodule SosBharat.Admin do
 
   # ------------------------------------------------------------------ posts & reports
 
-  def list_posts(params) do
+  def list_posts(params, admin \\ nil) do
     q = from(p in Post, preload: [:user])
     q = if s = blank(params["status"]), do: where(q, [p], p.status == ^s), else: q
     q = if k = blank(params["kind"]), do: where(q, [p], p.kind == ^k), else: q
@@ -594,7 +656,7 @@ defmodule SosBharat.Admin do
         term -> where(q, [p], fragment("? @@ plainto_tsquery('simple', ?)", p.search, ^term))
       end
 
-    Pagination.by_id_desc(q, params)
+    q |> Scope.apply(:posts, admin) |> Pagination.by_id_desc(params)
   end
 
   defp blank(v) when v in [nil, ""], do: nil
@@ -614,10 +676,10 @@ defmodule SosBharat.Admin do
     end
   end
 
-  def list_reports(params) do
+  def list_reports(params, admin \\ nil) do
     q = from(r in PostReport, preload: [post: :user, reporter: []])
     q = if s = blank(params["status"]), do: where(q, [r], r.status == ^s), else: q
-    Pagination.by_id_desc(q, params)
+    q |> Scope.apply(:reports, admin) |> Pagination.by_id_desc(params)
   end
 
   def resolve_report(actor, id, action) when action in ["dismiss", "hide_post", "block_user"] do
@@ -665,7 +727,8 @@ defmodule SosBharat.Admin do
 
   # ------------------------------------------------------------------ SOS
 
-  def list_sos(params), do: Pagination.by_id_desc(sos_query(params), params)
+  def list_sos(params, admin \\ nil),
+    do: params |> sos_query() |> Scope.apply(:sos, admin) |> Pagination.by_id_desc(params)
 
   @doc false
   def sos_query(params) do
@@ -770,7 +833,8 @@ defmodule SosBharat.Admin do
     "realtime.socket_url" => :ws_url,
     "web_push.vapid_public_key" => :string,
     "web_push.firebase_web" => :map,
-    "news.sources" => :map
+    "news.sources" => :map,
+    "feed.shuffle" => {:number, 0, 0.5}
   }
 
   def config_schema, do: @config_schema
@@ -846,8 +910,18 @@ defmodule SosBharat.Admin do
 
   # ------------------------------------------------------------------ misc lists
 
-  def list_audit(params) do
+  def list_audit(params, admin \\ nil) do
     q = from(a in AuditLog)
+
+    # §2.12a: area admins see only their own actions.
+    q =
+      case admin do
+        %AdminUser{scope: "area", id: id} ->
+          where(q, [a], a.actor_type == "admin" and a.actor_id == ^id)
+
+        _ ->
+          q
+      end
 
     q =
       Enum.reduce(~w(actor_type action target_type)a, q, fn key, q ->
@@ -876,8 +950,21 @@ defmodule SosBharat.Admin do
     Pagination.by_id_desc(q, params)
   end
 
-  def list_feedback(params) do
+  def list_feedback(params, admin \\ nil) do
     q = from(f in SosFeedback, preload: [:giver, :receiver])
+
+    q =
+      if Scope.global?(admin || %AdminUser{}),
+        do: q,
+        else:
+          where(
+            q,
+            [f],
+            f.sos_event_id in subquery(
+              from(e in SosEvent, select: e.id)
+              |> Scope.apply(:sos, admin)
+            )
+          )
 
     q =
       case blank(params["rating_lte"]) && Integer.parse(params["rating_lte"]) do
@@ -890,36 +977,47 @@ defmodule SosBharat.Admin do
 
   # ------------------------------------------------------------------ stats
 
+  # $3/$4/$5: everything, or the scoped admin's district codes and states (Moderation.Scope).
+  @in_range "($3::boolean OR x.district_code = ANY($4::int[]) OR x.state = ANY($5::text[]))"
+
   @series_sql """
   WITH days AS (
     SELECT generate_series($1::date, $2::date, interval '1 day')::date AS day
   )
   SELECT d.day,
-    (SELECT count(*) FROM users u WHERE (u.inserted_at AT TIME ZONE 'Asia/Kolkata')::date = d.day),
-    (SELECT count(*) FROM activity_days a WHERE a.day = d.day),
-    (SELECT count(*) FROM sos_events e WHERE (e.inserted_at AT TIME ZONE 'Asia/Kolkata')::date = d.day),
-    (SELECT count(*) FROM sos_events e WHERE e.status = 'resolved' AND (e.resolved_at AT TIME ZONE 'Asia/Kolkata')::date = d.day),
-    (SELECT count(*) FROM sos_events e WHERE e.status = 'cancelled' AND (e.cancelled_at AT TIME ZONE 'Asia/Kolkata')::date = d.day),
-    (SELECT count(*) FROM posts p WHERE (p.inserted_at AT TIME ZONE 'Asia/Kolkata')::date = d.day)
+    (SELECT count(*) FROM users x WHERE (x.inserted_at AT TIME ZONE 'Asia/Kolkata')::date = d.day
+       AND #{@in_range}),
+    (SELECT count(*) FROM activity_days a WHERE a.day = d.day
+       AND ($3::boolean OR EXISTS (SELECT 1 FROM users x WHERE x.id = a.user_id AND #{@in_range}))),
+    (SELECT count(*) FROM sos_events x WHERE (x.inserted_at AT TIME ZONE 'Asia/Kolkata')::date = d.day
+       AND #{@in_range}),
+    (SELECT count(*) FROM sos_events x WHERE x.status = 'resolved' AND (x.resolved_at AT TIME ZONE 'Asia/Kolkata')::date = d.day
+       AND #{@in_range}),
+    (SELECT count(*) FROM sos_events x WHERE x.status = 'cancelled' AND (x.cancelled_at AT TIME ZONE 'Asia/Kolkata')::date = d.day
+       AND #{@in_range}),
+    (SELECT count(*) FROM posts x WHERE (x.inserted_at AT TIME ZONE 'Asia/Kolkata')::date = d.day
+       AND #{@in_range})
   FROM days d ORDER BY d.day
   """
 
   @median_sql """
   SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) FROM (
-    SELECT EXTRACT(EPOCH FROM (min(r.accepted_at) - e.inserted_at)) AS secs
-    FROM sos_events e JOIN responders r ON r.sos_event_id = e.id
-    WHERE (e.inserted_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1::date AND $2::date
-    GROUP BY e.id, e.inserted_at
+    SELECT EXTRACT(EPOCH FROM (min(r.accepted_at) - x.inserted_at)) AS secs
+    FROM sos_events x JOIN responders r ON r.sos_event_id = x.id
+    WHERE (x.inserted_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1::date AND $2::date
+      AND #{@in_range}
+    GROUP BY x.id, x.inserted_at
   ) t
   """
 
-  def stats(params) do
+  def stats(params, admin \\ nil) do
     to = parse_date(params["to"]) || Clock.today_ist()
     from = parse_date(params["from"]) || Date.add(to, -29)
     from = if Date.diff(to, from) > 366, do: Date.add(to, -366), else: from
+    range = Scope.sql_params(admin)
 
-    %{rows: rows} = Repo.query!(@series_sql, [from, to])
-    %{rows: [[median]]} = Repo.query!(@median_sql, [from, to])
+    %{rows: rows} = Repo.query!(@series_sql, [from, to | range])
+    %{rows: [[median]]} = Repo.query!(@median_sql, [from, to | range])
 
     series =
       Enum.map(rows, fn [day, signups, active, created, resolved, cancelled, posts] ->
@@ -936,10 +1034,15 @@ defmodule SosBharat.Admin do
 
     totals =
       Map.merge(SosBharat.Safety.trust_stats(), %{
-        posts: Repo.aggregate(from(p in Post, where: p.status == "active"), :count),
+        posts:
+          from(p in Post, where: p.status == "active")
+          |> Scope.apply(:posts, admin)
+          |> Repo.aggregate(:count),
         news: Repo.aggregate(SosBharat.News.Article, :count),
         sos_active:
-          Repo.aggregate(from(e in SosEvent, where: e.status in ["countdown", "active"]), :count)
+          from(e in SosEvent, where: e.status in ["countdown", "active"])
+          |> Scope.apply(:sos, admin)
+          |> Repo.aggregate(:count)
       })
 
     %{from: from, to: to, totals: totals, median_first_accept_s: median, series: series}
@@ -953,6 +1056,30 @@ defmodule SosBharat.Admin do
   end
 
   defp parse_date(_), do: nil
+
+  @doc """
+  §2.12a observer heatmap: SOS counts per cell (geohash-6, ~1 km), no single events. Grouping
+  only; which SOS count is decided by district/state like everything else.
+  `from`/`to` are IST days (default: the last 30).
+  """
+  def sos_heatmap(params, admin \\ nil) do
+    to = parse_date(params["to"]) || Clock.today_ist()
+    from = parse_date(params["from"]) || Date.add(to, -29)
+
+    cells =
+      from(e in SosEvent,
+        where: not is_nil(e.cell),
+        where:
+          fragment("(? AT TIME ZONE 'Asia/Kolkata')::date", e.inserted_at) >= ^from and
+            fragment("(? AT TIME ZONE 'Asia/Kolkata')::date", e.inserted_at) <= ^to,
+        group_by: e.cell,
+        select: %{geohash: e.cell, count: count(e.id)}
+      )
+      |> Scope.apply(:sos, admin)
+      |> Repo.all()
+
+    %{precision: 6, cells: cells}
+  end
 
   # ------------------------------------------------------------------ broadcast
 
@@ -968,7 +1095,8 @@ defmodule SosBharat.Admin do
            (is_binary(body) and String.length(body) in 1..500) ||
              {:error, {:validation, %{body: ["must be 1-500 characters"]}}},
          {:ok, q} <- audience_query(audience) do
-      ids = Repo.all(q)
+      # §2.12a: an area admin reaches only users in their area.
+      ids = q |> Scope.apply(:users, actor) |> Repo.all()
 
       if params["dry_run"] == true do
         {:ok, %{audience: length(ids), sent: false}}

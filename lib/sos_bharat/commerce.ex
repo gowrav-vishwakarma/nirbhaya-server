@@ -1062,7 +1062,7 @@ defmodule SosBharat.Commerce do
 
   # ------------------------------------------------------------------ admin
 
-  def admin_list_shops(params) do
+  def admin_list_shops(params, admin \\ nil) do
     q = from(s in Shop, preload: :user)
     q = if s = blank(params["status"]), do: from(x in q, where: x.status == ^s), else: q
     q = if c = blank(params["category"]), do: from(x in q, where: x.category == ^c), else: q
@@ -1079,7 +1079,7 @@ defmodule SosBharat.Commerce do
           ),
         else: q
 
-    Pagination.by_id_desc(q, params)
+    q |> SosBharat.Moderation.Scope.apply(:shops, admin) |> Pagination.by_id_desc(params)
   end
 
   def admin_get_shop(id), do: Repo.get(Shop, int(id) || 0) |> Repo.preload(:user)
@@ -1095,12 +1095,12 @@ defmodule SosBharat.Commerce do
     end
   end
 
-  def admin_list_orders(params) do
+  def admin_list_orders(params, admin \\ nil) do
     q = from(o in Order, preload: [:buyer, shop: :user])
     q = if s = blank(params["status"]), do: from(x in q, where: x.status == ^s), else: q
     q = if id = int(params["shop_id"]), do: from(x in q, where: x.shop_id == ^id), else: q
     q = if id = int(params["buyer_id"]), do: from(x in q, where: x.buyer_id == ^id), else: q
-    Pagination.by_id_desc(q, params)
+    q |> SosBharat.Moderation.Scope.apply(:orders, admin) |> Pagination.by_id_desc(params)
   end
 
   # ------------------------------------------------------------------ helpers

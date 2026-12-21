@@ -157,4 +157,39 @@ defmodule SosBharatWeb.CommunityControllerTest do
     assert ca |> get(~p"/api/v1/posts/#{p["id"]}") |> json_response(200) |> Map.get("whatsapp") ==
              "+919876543210"
   end
+
+  test "feed.shuffle varies the order between refreshes; paging within one refresh stays exact",
+       %{a: a, cb: cb} do
+    on_exit(fn -> SosBharat.Cache.delete({:setting, "feed.shuffle"}) end)
+    for i <- 1..24, do: post_row(a, i * 0.0005)
+    at = %{lat: base_lat(), lng: base_lng()}
+
+    page = fn extra ->
+      cb |> get(~p"/api/v1/posts/feed", Map.merge(at, extra)) |> json_response(200)
+    end
+
+    order = fn -> page.(%{limit: 24})["data"] |> Enum.map(& &1["id"]) end
+
+    {:ok, _} = SosBharat.Settings.put("feed.shuffle", 0)
+    assert order.() == order.()
+
+    {:ok, _} = SosBharat.Settings.put("feed.shuffle", 0.5)
+    orders = for _ <- 1..6, do: order.()
+    assert length(Enum.uniq(orders)) > 1
+
+    ids =
+      Stream.unfold(%{limit: 5}, fn
+        nil ->
+          nil
+
+        params ->
+          body = page.(params)
+          next = body["next_cursor"] && %{limit: 5, cursor: body["next_cursor"]}
+          {Enum.map(body["data"], & &1["id"]), next}
+      end)
+      |> Enum.concat()
+
+    assert length(ids) == 24
+    assert length(Enum.uniq(ids)) == 24
+  end
 end

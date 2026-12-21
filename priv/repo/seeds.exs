@@ -75,7 +75,14 @@ roles = %{
     ~w(stats.read posts.read posts.moderate users.read feedback.read news.read news.write
        shops.read shops.moderate care.read),
   "sos_operator" =>
-    ~w(stats.read sos.read sos.manage sos.watch users.read audit.read care.read care.investigate)
+    ~w(stats.read sos.read sos.manage sos.watch users.read audit.read care.read care.investigate),
+  # For district/state-scoped admins (docs/moderation.md, api.md §2.12a).
+  "area_admin" =>
+    ~w(stats.read sos.read sos.watch users.read users.block posts.read posts.moderate shops.read
+       shops.moderate feedback.read notify.send),
+  "area_responder" =>
+    ~w(stats.read sos.read sos.watch sos.manage users.read posts.read feedback.read),
+  "observer" => ~w(stats.read)
 }
 
 for {name, perms} <- roles do

@@ -34,6 +34,9 @@ defmodule SosBharat.Community do
   # * local: the newest 400 posts within 15 km (partial GiST on active posts), any age, so
   #   nearby posts are never crowded out by a busy metro.
   # The v2 §4.7 score is computed on that union only.
+  # Shuffle: each score is nudged by up to ±$15 (setting `feed.shuffle`) with a per-post hash of
+  # the refresh's seed $14, so every refresh is a little different while paging stays stable (the
+  # seed travels in the cursor). Off for searches, where relevance decides.
   @feed_sql """
   WITH params AS (
     SELECT CASE WHEN $1::float8 IS NULL THEN NULL
@@ -74,7 +77,7 @@ defmodule SosBharat.Community do
     FROM cand c JOIN posts p ON p.id = c.id, params
   ),
   scored AS (
-    SELECT id, dist_km, round((
+    SELECT id, dist_km, round(((
       CASE WHEN has_q THEN 2 * rel ELSE 0 END +
       CASE WHEN has_q THEN 0.5 ELSE 1 END * (
         (0.6 * (CASE WHEN age_h < 6 THEN 1.5 WHEN age_h < 24 THEN 1.3 WHEN age_h < 72 THEN 1.1
@@ -86,6 +89,8 @@ defmodule SosBharat.Community do
                 WHEN likes_count + 2 * comments_count > 20 THEN 1.1 ELSE 1.0 END)
         * (CASE priority WHEN 'high' THEN 1.6 WHEN 'medium' THEN 1.3 ELSE 1.0 END)
       )
+    ) * (1 + $15::float8 * (2 * (('x' || substr(md5(id::text || ':' || $14::bigint::text), 1, 8))::bit(32)::bigint
+                                 / 4294967295.0) - 1))
     )::numeric, 6)::float8 AS score
     FROM base
   )
@@ -112,15 +117,18 @@ defmodule SosBharat.Community do
          {:ok, kinds} <- feed_kinds(params["kinds"]),
          kinds = without_jobs_for_minors(kinds, viewer),
          {:ok, cursor} <- Pagination.decode(params["cursor"]) do
-      {ref_time, cs, cid} =
+      {ref_time, cs, cid, seed} =
         case cursor do
-          [t, s, id] when is_binary(t) and is_number(s) and is_integer(id) ->
+          [t, s, id, seed]
+          when is_binary(t) and is_number(s) and is_integer(id) and is_integer(seed) ->
             {:ok, at, _} = DateTime.from_iso8601(t)
-            {at, s * 1.0, id}
+            {at, s * 1.0, id, seed}
 
           _ ->
-            {Clock.now(), nil, nil}
+            {Clock.now(), nil, nil, :rand.uniform(1_000_000_000)}
         end
+
+      shuffle = if q, do: 0.0, else: shuffle_strength()
 
       {lng, lat} = if geo, do: geo.coordinates, else: {nil, nil}
       category = blank_to_nil(params["category"])
@@ -139,15 +147,24 @@ defmodule SosBharat.Community do
           kinds,
           @feed_wide,
           @feed_local_m,
-          @feed_local
+          @feed_local,
+          seed,
+          shuffle
         ])
 
       {:ok, rows, next} =
         Pagination.page(rows, limit, fn [id, score, _] ->
-          [DateTime.to_iso8601(ref_time), score, id]
+          [DateTime.to_iso8601(ref_time), score, id, seed]
         end)
 
       {:ok, hydrate(rows, viewer), next}
+    end
+  end
+
+  defp shuffle_strength do
+    case SosBharat.Settings.get("feed.shuffle") do
+      n when is_number(n) and n >= 0 and n <= 0.5 -> n * 1.0
+      _ -> Application.get_env(:sos_bharat, :feed_shuffle, 0.12) * 1.0
     end
   end
 
@@ -275,7 +292,14 @@ defmodule SosBharat.Community do
          {:ok, business} <- business_fields(user, params["kind"] || "post"),
          {:ok, typed} <- typed_fields(user, params["kind"] || "post", params["details"], nil) do
       cs =
-        %Post{user_id: user.id, geo: geo, media_keys: keys, state: user.state, city: user.city}
+        %Post{
+          user_id: user.id,
+          geo: geo,
+          media_keys: keys,
+          state: user.state,
+          city: user.city,
+          district_code: user.district_code
+        }
         |> Ecto.Changeset.change(Map.merge(business, typed))
         |> Post.changeset(params)
         |> no_phone_for_minors(user)
