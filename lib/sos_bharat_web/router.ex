@@ -168,6 +168,8 @@ defmodule SosBharatWeb.Router do
     delete "/posts/:id", PostController, :delete
     put "/posts/:id/like", PostController, :like
     delete "/posts/:id/like", PostController, :unlike
+    put "/posts/:id/rsvp", PostController, :rsvp
+    delete "/posts/:id/rsvp", PostController, :unrsvp
     get "/posts/:id/likes", PostController, :likes
     post "/posts/:id/share", PostController, :share
     post "/posts/:id/report", PostController, :report

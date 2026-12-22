@@ -76,7 +76,7 @@ All tables have `inserted_at`, `updated_at` (utc_datetime_usec) unless noted. `g
   status (`active|hidden|deleted`), deleted_at, search (tsvector, GIN). Partial indexes on active posts: GiST geo,
   (inserted_at DESC, id DESC), (cell, inserted_at), and GIN search for business/offer posts (§7).
 - **post_reactions**: id, post_id, user_id, kind (`confirm|upvote|rsvp`), inserted_at. Unique (post_id, user_id, kind).
-  For alert confirmations, issue upvotes and event RSVPs (endpoints in v3.1+).
+  For alert confirmations, issue upvotes and event RSVPs (`PUT/DELETE /posts/{id}/rsvp`; the others later).
 - **post_likes**: post_id, user_id, inserted_at. PK (post_id, user_id).
 - **comments**: id, post_id, user_id, parent_id (null = top level; one level of replies), body (≤1000),
   likes_count, replies_count, status.
@@ -210,12 +210,13 @@ All tables have `inserted_at`, `updated_at` (utc_datetime_usec) unless noted. `g
 ### 2.8 Community
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/posts/feed?lat&lng&q&category&kinds&cursor&limit` | 403 for under-13. Ranking from v2 §4.7 computed in SQL (radius 1000 km default, `ts_rank` for search, ≥3 chars). Cursor = opaque (ref time, score, id, shuffle seed). **Shuffle**: each refresh (no cursor) picks a random seed, and every score is multiplied by 1 ± `feed.shuffle` (config, 0–0.5, default 0.12) using a per-post hash of the seed, so refreshes differ a little while paging within one refresh stays exact. Off for searches (`q`). `kinds` = comma list (default `post,business,testimonial`). Expired posts (`expires_at` past) are left out. |
+| GET | `/posts/feed?lat&lng&q&category&kinds&cursor&limit` | 403 for under-13. Ranking from v2 §4.7 computed in SQL (radius 1000 km default, `ts_rank` for search, ≥3 chars). Cursor = opaque (ref time, score, id, shuffle seed). **Shuffle**: each refresh (no cursor) picks a random seed, and every score is multiplied by 1 ± `feed.shuffle` (config, 0–0.5, default 0.12) using a per-post hash of the seed, so refreshes differ a little while paging within one refresh stays exact. Off for searches (`q`). `kinds` = comma list (default: basic kinds plus every enabled typed kind, events included). Expired posts (`expires_at` past) are left out. Each item has `liked`, `going` (events) and `top_comment` (the most liked top-level comment, newest on a tie; null when none), loaded in one batched query per page. |
 | GET | `/posts/{id}` | public (share link) |
 | GET | `/users/{id}/posts` | cursor |
 | POST | `/posts` | `{kind, title, body, upload_ids[≤4], video_url?, lat, lng, place_id?, show_location, tags?, details?}`; daily_post_limit enforced (429 + `code: daily_limit`). Business kind needs an active shop (§5). Typed kinds need `details` and must be enabled (§3a). |
 | PATCH/DELETE | `/posts/{id}` | owner (admin can hide) |
 | PUT/DELETE | `/posts/{id}/like` | idempotent; daily like limit |
+| PUT/DELETE | `/posts/{id}/rsvp` | events only: "I'm going". Idempotent → `{going, rsvp_count}`; keeps `details.rsvp_count` in step. 409 `event_full` at `details.capacity`; 422 `event_over` once it ended. `GET /posts/{id}` also returns `going`. |
 | GET | `/posts/{id}/likes` | cursor, user summaries |
 | GET/POST | `/posts/{id}/comments` | `{body, parent_id?}`; daily comment limit |
 | DELETE | `/comments/{id}` | owner or post owner |

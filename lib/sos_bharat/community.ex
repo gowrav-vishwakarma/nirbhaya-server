@@ -177,13 +177,147 @@ defmodule SosBharat.Community do
       |> Map.new(&{&1.id, &1})
 
     liked = liked_ids(viewer, ids)
+    going = going_ids(viewer, for({_, %Post{kind: "event"}} = {id, _} <- posts, do: id))
+    top = top_comments(for({id, %Post{comments_count: n}} <- posts, n > 0, do: id))
 
     Enum.flat_map(rows, fn [id, score, dist] ->
       case posts[id] do
-        nil -> []
-        post -> [%{post: post, score: score, distance_km: dist, liked: MapSet.member?(liked, id)}]
+        nil ->
+          []
+
+        post ->
+          [
+            %{
+              post: post,
+              score: score,
+              distance_km: dist,
+              liked: MapSet.member?(liked, id),
+              going: MapSet.member?(going, id),
+              top_comment: top[id]
+            }
+          ]
       end
     end)
+  end
+
+  defp going_ids(nil, _), do: MapSet.new()
+  defp going_ids(_, []), do: MapSet.new()
+
+  defp going_ids(%User{id: uid}, ids) do
+    from(r in "post_reactions",
+      where: r.user_id == ^uid and r.kind == "rsvp" and r.post_id in ^ids,
+      select: r.post_id
+    )
+    |> Repo.all()
+    |> MapSet.new()
+  end
+
+  # The feed card's comment preview: per post, the most liked top-level comment (newest on a
+  # tie). One DISTINCT ON query for the page, only for posts that have comments.
+  defp top_comments([]), do: %{}
+
+  defp top_comments(ids) do
+    from(c in Comment,
+      where: c.post_id in ^ids and c.status == "active" and is_nil(c.parent_id),
+      distinct: c.post_id,
+      order_by: [asc: c.post_id, desc: c.likes_count, desc: c.id],
+      preload: [:user]
+    )
+    |> Repo.all()
+    |> Map.new(&{&1.post_id, &1})
+  end
+
+  def going?(nil, _post), do: false
+  def going?(_, %Post{kind: kind}) when kind != "event", do: false
+
+  def going?(%User{id: uid}, %Post{id: pid}),
+    do:
+      Repo.exists?(
+        from r in "post_reactions",
+          where: r.user_id == ^uid and r.post_id == ^pid and r.kind == "rsvp"
+      )
+
+  @doc """
+  "I'm going" on an event (`post_reactions` kind rsvp). Keeps `details.rsvp_count` in step and
+  refuses once `details.capacity` is reached. Returns the new count.
+  """
+  def rsvp(%Post{kind: "event"} = post, %User{} = user) do
+    with :ok <- SosBharat.Policy.authorize(:contribute, user),
+         :ok <- RateLimit.check(:likes, user.id),
+         :ok <- event_open(post) do
+      Repo.transaction(fn ->
+        count = rsvp_count(post.id, lock: true)
+        cap = (post.details || %{})["capacity"]
+
+        if is_integer(cap) and count >= cap and not going?(user, post),
+          do: Repo.rollback({:conflict, "event_full", "This event is full."})
+
+        {n, _} =
+          Repo.insert_all(
+            "post_reactions",
+            [%{post_id: post.id, user_id: user.id, kind: "rsvp", inserted_at: Clock.now()}],
+            on_conflict: :nothing
+          )
+
+        if n == 1, do: bump_rsvp(post.id, 1), else: count
+      end)
+    end
+  end
+
+  def rsvp(_post, _user), do: {:error, {:validation, %{kind: ["must be event"]}}}
+
+  def unrsvp(%Post{kind: "event"} = post, %User{} = user) do
+    Repo.transaction(fn ->
+      {n, _} =
+        from(r in "post_reactions",
+          where: r.post_id == ^post.id and r.user_id == ^user.id and r.kind == "rsvp"
+        )
+        |> Repo.delete_all()
+
+      if n == 1, do: bump_rsvp(post.id, -1), else: rsvp_count(post.id)
+    end)
+  end
+
+  def unrsvp(_post, _user), do: {:error, {:validation, %{kind: ["must be event"]}}}
+
+  defp event_open(%Post{status: "active", expires_at: at}) do
+    if is_nil(at) or DateTime.compare(at, Clock.now()) == :gt,
+      do: :ok,
+      else: {:error, {:unprocessable, "event_over", "This event is over."}}
+  end
+
+  defp event_open(_), do: {:error, {:unprocessable, "event_over", "This event is over."}}
+
+  defp rsvp_count(pid, opts \\ []) do
+    q =
+      from p in Post,
+        where: p.id == ^pid,
+        select: fragment("COALESCE((?->>'rsvp_count')::int, 0)", p.details)
+
+    q = if opts[:lock], do: lock(q, "FOR UPDATE"), else: q
+    Repo.one(q)
+  end
+
+  defp bump_rsvp(pid, by) do
+    {1, [n]} =
+      from(p in Post,
+        where: p.id == ^pid,
+        update: [
+          set: [
+            details:
+              fragment(
+                "jsonb_set(COALESCE(?, '{}'::jsonb), '{rsvp_count}', to_jsonb(GREATEST(COALESCE((?->>'rsvp_count')::int, 0) + ?, 0)))",
+                p.details,
+                p.details,
+                ^by
+              )
+          ]
+        ],
+        select: fragment("(?->>'rsvp_count')::int", p.details)
+      )
+      |> Repo.update_all([])
+
+    n
   end
 
   defp liked_ids(nil, _), do: MapSet.new()
@@ -278,9 +412,18 @@ defmodule SosBharat.Community do
 
     with {:ok, rows, next} <- Pagination.by_id_desc(q, params) do
       liked = liked_ids(viewer, Enum.map(rows, & &1.id))
+      going = going_ids(viewer, for(%Post{kind: "event", id: id} <- rows, do: id))
 
-      {:ok, Enum.map(rows, &%{post: &1, liked: MapSet.member?(liked, &1.id), distance_km: nil}),
-       next}
+      {:ok,
+       Enum.map(
+         rows,
+         &%{
+           post: &1,
+           liked: MapSet.member?(liked, &1.id),
+           going: MapSet.member?(going, &1.id),
+           distance_km: nil
+         }
+       ), next}
     end
   end
 

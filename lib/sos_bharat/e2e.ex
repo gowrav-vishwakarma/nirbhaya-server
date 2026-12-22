@@ -35,7 +35,7 @@ defmodule SosBharat.E2E do
     System.put_env("DEV_ADMIN_PASSWORD", @admin_password)
     Code.eval_file(Path.join(:code.priv_dir(:sos_bharat), "repo/seeds.exs"))
 
-    Settings.put("features.post_kinds", ~w(job help classified offer request))
+    Settings.put("features.post_kinds", ~w(job help classified offer request event))
     users = users()
     trust(users)
     posts(users)

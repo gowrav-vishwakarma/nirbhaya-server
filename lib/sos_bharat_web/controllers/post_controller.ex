@@ -9,8 +9,11 @@ defmodule SosBharatWeb.PostController do
 
   def show(conn, %{"id" => id}) do
     with {:ok, post} <- Community.get_post(id, me(conn)),
-         do: json(conn, Views.post(post, %{liked: Community.liked?(me(conn), post)}))
+         do: json(conn, Views.post(post, viewer_flags(conn, post)))
   end
+
+  defp viewer_flags(conn, post),
+    do: %{liked: Community.liked?(me(conn), post), going: Community.going?(me(conn), post)}
 
   # GET /posts/categories?kind=job|help (public). Inactive ones stay listed so old posts keep a label.
   def categories(conn, params) do
@@ -44,7 +47,7 @@ defmodule SosBharatWeb.PostController do
   def update(conn, %{"id" => id} = params) do
     with {:ok, post} <- owned(conn, id, :update_post),
          {:ok, post} <- Community.update_post(post, me(conn), params),
-         do: json(conn, Views.post(post, %{liked: Community.liked?(me(conn), post)}))
+         do: json(conn, Views.post(post, viewer_flags(conn, post)))
   end
 
   def delete(conn, %{"id" => id}) do
@@ -63,6 +66,19 @@ defmodule SosBharatWeb.PostController do
     with {:ok, post} <- Community.get_post(id),
          {:ok, count} <- Community.unlike(post, me(conn)),
          do: json(conn, %{liked: false, likes_count: count})
+  end
+
+  # PUT/DELETE /posts/:id/rsvp: "I'm going" on an event.
+  def rsvp(conn, %{"id" => id}) do
+    with {:ok, post} <- Community.get_post(id),
+         {:ok, count} <- Community.rsvp(post, me(conn)),
+         do: json(conn, %{going: true, rsvp_count: count})
+  end
+
+  def unrsvp(conn, %{"id" => id}) do
+    with {:ok, post} <- Community.get_post(id),
+         {:ok, count} <- Community.unrsvp(post, me(conn)),
+         do: json(conn, %{going: false, rsvp_count: count})
   end
 
   def likes(conn, %{"id" => id} = params) do

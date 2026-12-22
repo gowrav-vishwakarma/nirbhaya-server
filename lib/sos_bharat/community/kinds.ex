@@ -27,7 +27,7 @@ defmodule SosBharat.Community.Kinds do
   def typed, do: @typed_order
   def all, do: @basic ++ @typed_order
 
-  @default_enabled ~w(job help classified offer request)
+  @default_enabled ~w(job help classified offer request event)
 
   @doc "Typed kinds enabled now (system_config `features.post_kinds`)."
   def enabled_typed do

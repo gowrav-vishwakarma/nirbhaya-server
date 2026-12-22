@@ -374,6 +374,8 @@ defmodule SosBharatWeb.Views do
       shares_count: post.shares_count,
       status: post.status,
       liked: opts[:liked] || false,
+      going: opts[:going] || false,
+      top_comment: if(opts[:top_comment], do: comment(opts[:top_comment])),
       user: if(Ecto.assoc_loaded?(post.user), do: user_card(post.user), else: nil),
       inserted_at: post.inserted_at,
       updated_at: post.updated_at

@@ -81,7 +81,7 @@ defmodule SosBharatWeb.NeighbourhoodTest do
         pay_period: "month"
       }
 
-      # Admins can switch kinds off; v3.0 enables job, help, classified, offer, request by default.
+      # Admins can switch kinds off; v3.0 enables job, help, classified, offer, request, event by default.
       enable([])
 
       ca
