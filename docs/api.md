@@ -381,8 +381,7 @@ reversed_at, reverse_reason, inserted_at}` and is audit-logged as `{:user, id}` 
 | POST | `/admin/moderator-nominations/{id}/approve|decline` | `{note?}` |
 
 `GET /me` carries `muted_until` (null unless muted now). User cards carry the `moderator` badge when
-`moderation.show_badge` is on (default off: moderators are anonymous). The `/mod/*` responses have JSON schemas in
-`/api/v1/openapi.json`; the app's contract test checks its fake backend and recorded responses against them.
+`moderation.show_badge` is on (default off: moderators are anonymous).
 
 `GET /admin/reports?escalated=true` lists reports sent up by moderators. Config keys: `moderation.enabled`,
 `moderation.show_badge`,

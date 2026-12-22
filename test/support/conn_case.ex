@@ -21,6 +21,8 @@ defmodule SosBharatWeb.ConnCase do
     Mox.set_mox_from_context(tags)
     SosBharat.Stubs.stub_all()
     Mox.verify_on_exit!(tags)
+    test = self()
+    on_exit(fn -> SosBharat.ApiContract.verify!(test) end)
 
     ip = {10, :rand.uniform(250), :rand.uniform(250), :rand.uniform(250)}
 

@@ -29,7 +29,9 @@ pushed with the code.
   run `bin/mix ecto.migrate` and `bin/e2e up`.
 - **Done:** checked on the running server afterwards: the feed keeps a small town's older posts, nginx answers 429 when
   limiting. How to check a change this way: `.claude/skills/verify/SKILL.md`.
-- **Next:** item 8, OpenAPI file and contract tests. Not started: the user said "not now" on 2026-12-22, so ask first.
+- **Done:** item 8, the API contract: `priv/openapi.json`, checked by every test. Changed an answer? See "The API contract"
+  in the backend README. After pulling run `flutter pub get` and `bin/e2e up`.
+- **Next:** item 9, PWA (ask before starting).
 - **Before switching computers:** run `git status` and `git log origin/v3..v3` in all three
   projects; anything shown is only on that computer until it is pushed.
 
@@ -42,6 +44,9 @@ pushed with the code.
 - Someone who accepted being an emergency contact can't step back in the app (the server allows it).
 - Server to rent: one with 2 cores and 4 GB is suggested for the start, a separate live-video server later by settings
   only ([server-size.md](server-size.md)). Check price and region before buying.
+- The app asks for a few things the server doesn't send, so they never show: a place name on posts, my own status on an
+  alert I accepted. Add them to the server, or drop them from the app? (list: `fine` in
+  `frontend-v3/test/contract/app_vs_openapi_test.dart`)
 
 ## The three projects
 
@@ -104,7 +109,8 @@ images on disk.
 | Backend | `cd backend-v3 && MIX_ENV=test bin/mix test` | ~10 s |
 | App (fake server) | `cd frontend-v3 && flutter test` | ~1 min |
 | Admin | `cd admin-v3 && npx vitest run` | ~30 s |
-| App + real test server | `cd frontend-v3 && e2e/run` (`--headed` to watch, `SKIP_BUILD=1` to skip builds) | ~5 min |
+| App against the API file | `cd frontend-v3 && flutter test test/contract` (part of `flutter test`; needs `backend-v3` next to it) | ~10 s |
+| App + real test server | `cd frontend-v3 && e2e/run` (`--headed` to watch, `SKIP_BUILD=1` to skip builds) | ~8 min |
 | Admin + real test server | see `admin-v3/README.md` (`E2E_TARGET=real`) | ~2 min |
 
 The real test server is a separate Docker stack: `backend-v3/bin/e2e up | reset | down`

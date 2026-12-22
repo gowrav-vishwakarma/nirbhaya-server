@@ -150,6 +150,12 @@ defmodule SosBharatWeb.CommunityControllerTest do
     cb |> post(~p"/api/v1/posts/#{p["id"]}/comments", %{body: ""}) |> problem(422)
     assert cb |> put(~p"/api/v1/comments/#{c["id"]}/like") |> json_response(200)
 
+    # The heart stays filled for the one who liked it, only for them.
+    path = ~p"/api/v1/posts/#{c["post_id"]}/comments"
+    liked = fn conn -> for x <- json_response(get(conn, path), 200)["data"], do: x["liked"] end
+    assert true in liked.(cb)
+    refute true in liked.(ca)
+
     assert ca
            |> get(~p"/api/v1/posts/#{p["id"]}/comments")
            |> json_response(200)

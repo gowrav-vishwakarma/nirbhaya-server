@@ -157,9 +157,8 @@ only get purpose-built endpoints, so the server decides what is readable and wri
 - **REST, versioned**: everything under `/api/v1`. Plural resource nouns
   (`/api/v1/sos-events/{id}/responders`), standard verbs, `snake_case` JSON, ISO-8601 UTC times,
   coordinates as `{ "lat": .., "lng": .. }`.
-- **Contract first**: an OpenAPI 3.1 spec generated from the code (`open_api_spex`, Apache 2.0),
-  served at `/api/v1/openapi.json`, with Swagger UI in dev. Requests are validated against it.
-  The Flutter API models are written to match it, and contract tests check them.
+- **Contract**: `priv/openapi.json` (OpenAPI 3.1), served at `/api/v1/openapi.json`, with Swagger UI in dev.
+  Tests check the server, the app's models and the browser tests' traffic against it (README, "The API contract").
 - **Errors**: RFC 9457 `application/problem+json`
   (`type`, `title`, `status`, `detail`, `errors` per field, `code` machine-readable).
 - **Pagination**: cursor-based (`?cursor=&limit=`, response `{ data, next_cursor }`), limit ≤ 50.

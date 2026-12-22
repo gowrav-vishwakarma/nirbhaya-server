@@ -3,6 +3,15 @@ defmodule SosBharatWeb.MetaController do
   use SosBharatWeb, :controller
   alias SosBharat.Settings
 
+  # The API's contract, kept in the repo and checked by every controller test
+  # (test/support/api_contract.ex).
+  @openapi_file "priv/openapi.json"
+  @external_resource @openapi_file
+  @openapi File.read!(@openapi_file)
+
+  def openapi(conn, _),
+    do: conn |> put_resp_content_type("application/json") |> send_resp(200, @openapi)
+
   def config(conn, params) do
     tester? = params["device_uid"] in (Settings.public(:tester_device_ids) || [])
 

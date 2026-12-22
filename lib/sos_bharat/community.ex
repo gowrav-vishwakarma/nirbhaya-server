@@ -365,6 +365,16 @@ defmodule SosBharat.Community do
     |> MapSet.new()
   end
 
+  @doc "Which of these comments `user` likes."
+  def liked_comment_ids(%User{id: uid}, ids) do
+    from(l in "comment_likes",
+      where: l.user_id == ^uid and l.comment_id in ^ids,
+      select: l.comment_id
+    )
+    |> Repo.all()
+    |> MapSet.new()
+  end
+
   # §9.1: people under 18 don't see job posts.
   @doc "Under 18 (age groups under_13 and 13–18)."
   def minor?(%User{age_group: g}), do: g in @minor_age_groups

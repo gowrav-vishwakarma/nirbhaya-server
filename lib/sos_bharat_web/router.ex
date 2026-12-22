@@ -3,7 +3,6 @@ defmodule SosBharatWeb.Router do
 
   pipeline :api do
     plug :accepts, ["json"]
-    plug OpenApiSpex.Plug.PutApiSpec, module: SosBharatWeb.ApiSpec
   end
 
   pipeline :maybe_user do
@@ -33,7 +32,7 @@ defmodule SosBharatWeb.Router do
 
   scope "/api/v1" do
     pipe_through :api
-    get "/openapi.json", OpenApiSpex.Plug.RenderSpec, []
+    get "/openapi.json", SosBharatWeb.MetaController, :openapi
 
     if Application.compile_env(:sos_bharat, :dev_routes) do
       get "/docs", OpenApiSpex.Plug.SwaggerUI, path: "/api/v1/openapi.json"

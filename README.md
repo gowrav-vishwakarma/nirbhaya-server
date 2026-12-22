@@ -4,8 +4,8 @@ Elixir/Phoenix 1.8 JSON API, Phoenix Channels and background jobs for the SOS Bh
 (`frontend-v3`, Flutter) and the admin panel (`admin-v3`). PostgreSQL 17 + PostGIS, Oban
 (open-source edition), self-hosted LiveKit for SOS audio/video, coturn for 1:1 calls.
 
-- Contract with the apps: [docs/api.md](docs/api.md) (OpenAPI at `GET /api/v1/openapi.json`,
-  Swagger UI at `/api/v1/docs` in dev)
+- Contract with the apps: [priv/openapi.json](priv/openapi.json) has every endpoint and answer (served at
+  `GET /api/v1/openapi.json`, readable at `/api/v1/docs` in dev); [docs/api.md](docs/api.md) has the rules and reasons
 - Architecture and decisions: [docs/architecture.md](docs/architecture.md)
 - What v2 did: [docs/legacy-inventory.md](docs/legacy-inventory.md)
 - Threat model and security controls: [SECURITY.md](SECURITY.md)
@@ -91,6 +91,20 @@ Targets: search p95 < 80 ms, feed < 100 ms, volunteer lookup < 30 ms. The countr
 every caller and cached for 5 minutes (one computation per scope per 5 minutes), so their SQL time is not on the
 request path.
 
+## The API contract
+
+`priv/openapi.json` is kept true by tests, not by discipline:
+
+- **Server:** every controller test compares each answer with the file (`test/support/api_contract.ex`). A missing,
+  renamed, extra or wrongly typed field fails, and so does an endpoint that is not in the file or has no test.
+- **App:** `flutter test test/contract` feeds the fullest and emptiest answers the file allows to the app's own parsers,
+  and fails when the app asks for a field the server doesn't send.
+- **App and admin on the real server:** the browser tests check every answer and every field sent
+  (`test/contract/browser.mjs`).
+
+Changed an answer on purpose? Run `MIX_ENV=test bin/mix test`, then `MIX_ENV=test bin/mix sos.openapi`, read the diff of
+`priv/openapi.json`, and run the test again. The tool only adds; take removed fields out by hand.
+
 ## Configuration
 
 Everything is read at boot from environment variables in `config/runtime.exs`; every variable is
@@ -104,7 +118,8 @@ app refuses to start if a required variable is missing or a secret is shorter th
 lib/sos_bharat/            contexts: accounts, safety (+ sos), media, notifications, community,
                            news, rewards, admin, policy (all authorization)
 lib/sos_bharat_web/        router, controllers (thin), plugs, channels, views (JSON shapes),
-                           problem+json errors, OpenAPI spec
+                           problem+json errors
+priv/openapi.json          the API contract; every test checks the server against it
 priv/repo/migrations       schema (PostGIS, constraints, GiST/GIN indexes)
 infra/                     dev docker compose (db, livekit, coturn) and the dev Elixir image
 deploy/                    production: docker compose, nginx, systemd, LiveKit config
@@ -149,7 +164,7 @@ All open source and free; no paid services are required.
 | req | Apache-2.0 | HTTP client (FCM, LiveKit Twirp, SMS gateway, S3 SigV4) |
 | geo_postgis | MIT | PostGIS types |
 | oban (OSS edition) | Apache-2.0 | jobs: SOS escalation, push fan-out, news, purges |
-| open_api_spex | MPL-2.0 | OpenAPI document and Swagger UI |
+| open_api_spex | MPL-2.0 | Swagger UI |
 | hammer | MIT | rate limiting (ETS, no Redis) |
 | joken | Apache-2.0 | JWT (app/admin tokens, LiveKit tokens, FCM OAuth) |
 | bcrypt_elixir | Apache-2.0 | admin passwords |

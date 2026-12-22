@@ -61,7 +61,9 @@ a row. Not fixed. An earlier single failure that day may be the same one (its na
    really type), community moderators and alerts list too. ~~Neighbourhood home~~ hidden, see "Not doing".
 7. ~~Server size test~~ done 2026-12-22, see [server-size.md](server-size.md) (`bin/sizetest`). The feed is 5 times
    faster as a result. Two production settings were fixed; `RATE_OTP_PER_IP` is to be decided before going live.
-8. **OpenAPI** file as the source of truth + contract tests (app's 20 skipped tests).
+8. ~~OpenAPI file and contract tests~~ done 2026-12-22: `priv/openapi.json` has all endpoints; the server's tests, the
+   app's models and both browser suites are checked against it (README, "The API contract"). Found and fixed: your own
+   like on a comment was forgotten, news never named its source, helpers' photos were not shown.
 9. **PWA**: install, offline shell, web push where the browser allows. The web host must serve the app's start page
    for every address (shared links like `/news/12`), as `frontend-v3/e2e/web.mjs` does.
 10. **Release**: Android signing with the existing Play Store keystore (from

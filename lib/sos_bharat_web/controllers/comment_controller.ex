@@ -4,8 +4,11 @@ defmodule SosBharatWeb.CommentController do
 
   def index(conn, %{"post_id" => pid} = params) do
     with {:ok, post} <- Community.get_post(pid),
-         {:ok, rows, next} <- Community.list_comments(post, params),
-         do: json(conn, Views.page(rows, next, &Views.comment/1))
+         {:ok, rows, next} <- Community.list_comments(post, params) do
+      liked = Community.liked_comment_ids(me(conn), Enum.map(rows, & &1.id))
+      row = &Map.put(Views.comment(&1), :liked, MapSet.member?(liked, &1.id))
+      json(conn, Views.page(rows, next, row))
+    end
   end
 
   def create(conn, %{"post_id" => pid} = params) do
