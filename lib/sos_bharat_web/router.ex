@@ -84,6 +84,17 @@ defmodule SosBharatWeb.Router do
     post "/auth/logout", AuthController, :logout
     post "/auth/logout-others", AuthController, :logout_others
 
+    # Community moderators (docs/moderation.md §6): the app's Moderate section.
+    get "/mod/me", ModController, :me
+    get "/mod/reports", ModController, :reports
+    post "/mod/reports/:id/resolve", ModController, :resolve_report
+    delete "/mod/comments/:id", ModController, :remove_comment
+    post "/mod/posts/:id/hold", ModController, :hold_post
+    post "/mod/users/:id/mute", ModController, :mute_user
+    post "/mod/moderators/:id/flag", ModController, :flag_moderator
+    get "/mod/actions", ModController, :actions
+    post "/mod/actions/:id/reverse", ModController, :reverse
+
     get "/me", MeController, :show
     patch "/me", MeController, :update
     patch "/me/settings", MeController, :settings
@@ -262,6 +273,20 @@ defmodule SosBharatWeb.Router do
     patch "/posts/:id", OpsController, :moderate_post
     get "/reports", OpsController, :reports
     post "/reports/:id/resolve", OpsController, :resolve_report
+
+    # Community moderators (global admins with moderators.manage).
+    get "/moderators", ModeratorsController, :index
+    post "/moderators", ModeratorsController, :create
+    get "/moderators/settings", ModeratorsController, :settings
+    post "/moderators/reapply", ModeratorsController, :reapply
+    post "/moderators/promotion-block", ModeratorsController, :promotion_block
+    get "/moderators/:id", ModeratorsController, :show
+    patch "/moderators/:id", ModeratorsController, :update
+    get "/moderation-actions", ModeratorsController, :actions
+    post "/moderation-actions/:id/reverse", ModeratorsController, :reverse
+    get "/moderator-nominations", ModeratorsController, :nominations
+    post "/moderator-nominations/:id/approve", ModeratorsController, :approve
+    post "/moderator-nominations/:id/decline", ModeratorsController, :decline
 
     get "/news", ContentController, :news_index
     post "/news", ContentController, :news_create

@@ -140,6 +140,17 @@ defmodule SosBharat.Policy do
   def authorize(:use_community, %User{age_group: "under_13"}, _), do: {:error, :forbidden}
   def authorize(:use_community, %User{}, _), do: :ok
 
+  # Posting, commenting and liking: community use, unless a moderator muted them (they can still read).
+  def authorize(:contribute, %User{} = u, _) do
+    with :ok <- authorize(:use_community, u, nil) do
+      if SosBharat.Moderation.muted?(u),
+        do:
+          {:error,
+           {:forbidden, "muted", "A moderator has paused your posting until #{u.muted_until}."}},
+        else: :ok
+    end
+  end
+
   # ---- calls and channels
   def authorize(action, %User{id: uid}, %Call{caller_id: a, callee_id: b})
       when action in [:join_call, :update_call] and uid in [a, b],

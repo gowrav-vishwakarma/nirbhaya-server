@@ -285,7 +285,7 @@ defmodule SosBharat.Community do
   end
 
   def create_post(%User{} = user, params) do
-    with :ok <- SosBharat.Policy.authorize(:use_community, user),
+    with :ok <- SosBharat.Policy.authorize(:contribute, user),
          :ok <- RateLimit.check(:posts, user.id),
          {:ok, geo} <- post_geo(user, params),
          {:ok, keys} <- media_keys(user, params["upload_ids"]),
@@ -573,7 +573,7 @@ defmodule SosBharat.Community do
 
   @doc "Idempotent like. The like, its counter and today's usage change in one transaction."
   def like(%Post{} = post, %User{} = user) do
-    with :ok <- SosBharat.Policy.authorize(:use_community, user),
+    with :ok <- SosBharat.Policy.authorize(:contribute, user),
          :ok <- RateLimit.check(:likes, user.id) do
       Repo.transaction(fn ->
         {n, _} =
@@ -658,7 +658,7 @@ defmodule SosBharat.Community do
   end
 
   def create_comment(%Post{} = post, %User{} = user, params) do
-    with :ok <- SosBharat.Policy.authorize(:use_community, user),
+    with :ok <- SosBharat.Policy.authorize(:contribute, user),
          :ok <- RateLimit.check(:comments, user.id),
          {:ok, parent_id} <- comment_parent(post, params["parent_id"]) do
       cs =
@@ -720,7 +720,7 @@ defmodule SosBharat.Community do
   end
 
   def like_comment(%Comment{} = c, %User{} = user) do
-    with :ok <- SosBharat.Policy.authorize(:use_community, user),
+    with :ok <- SosBharat.Policy.authorize(:contribute, user),
          :ok <- RateLimit.check(:likes, user.id) do
       Repo.transaction(fn ->
         {n, _} =

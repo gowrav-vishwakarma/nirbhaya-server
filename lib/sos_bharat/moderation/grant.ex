@@ -1,8 +1,8 @@
 defmodule SosBharat.Moderation.Grant do
   @moduledoc """
   A moderator's range (docs/moderation.md §2): one LGD district, one state, or national. Staff
-  grants (admin_id) are the admin's "areas" in the console; community grants (user_id) arrive in
-  phase 3. Ranges are matched by plain equality on `district_code` / `state`, never by location.
+  grants (admin_id) are the admin's "areas" in the console; community grants (user_id) carry a
+  `rank` whose template gives their rights (`SosBharat.Moderation`). Ranges are matched by plain equality on `district_code` / `state`, never by location.
   """
   use SosBharat.Schema
   import Ecto.Changeset
@@ -14,6 +14,9 @@ defmodule SosBharat.Moderation.Grant do
     belongs_to :admin, SosBharat.Admin.AdminUser
     belongs_to :user, SosBharat.Accounts.User
     field :level, :string
+    # Community grants: the rights template (district_1 | district_2 | state | national).
+    field :rank, :string
+    field :rank_since, :utc_datetime_usec
     field :state, :string
     field :district_code, :integer
     field :label, :string, default: ""

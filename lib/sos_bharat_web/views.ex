@@ -721,6 +721,9 @@ defmodule SosBharatWeb.Views do
       status: r.status,
       resolution: r.resolution,
       resolved_at: r.resolved_at,
+      # A community moderator's handling (docs/moderation.md).
+      resolved_by_moderator: not is_nil(r.resolved_by_user_id),
+      escalated_at: r.escalated_at,
       inserted_at: r.inserted_at,
       reporter: if(Ecto.assoc_loaded?(r.reporter), do: user_summary(r.reporter), else: nil),
       post: if(Ecto.assoc_loaded?(r.post) and r.post, do: post(r.post), else: nil)
@@ -736,4 +739,61 @@ defmodule SosBharatWeb.Views do
         location: Geo.to_map(p.geo),
         review_reason: p.review_reason
       })
+
+  # ---------------------------------------------------------------- community moderation
+
+  def mod_action(%SosBharat.Moderation.Action{} = a) do
+    %{
+      id: a.id,
+      action: a.action,
+      rank: a.rank,
+      target_type: a.target_type,
+      target_id: a.target_id,
+      state: a.state,
+      district_code: a.district_code,
+      reason: a.reason,
+      meta: a.meta,
+      moderator: if(Ecto.assoc_loaded?(a.user), do: user_summary(a.user), else: nil),
+      reversed: not is_nil(a.reversed_at),
+      reversed_at: a.reversed_at,
+      reverse_reason: a.reverse_reason,
+      inserted_at: a.inserted_at
+    }
+  end
+
+  @doc "Admin view of a community moderator: the grant, its holder and 30-day stats."
+  def moderator(%{grant: g} = row) do
+    SosBharat.Moderation.grant_view(g)
+    |> Map.merge(%{
+      user:
+        if(Ecto.assoc_loaded?(g.user) and g.user,
+          do:
+            Map.merge(user_summary(g.user), %{
+              points: g.user.points,
+              mod_promotion_blocked: g.user.mod_promotion_blocked
+            }),
+          else: nil
+        ),
+      granted_by_admin_id: g.granted_by_admin_id,
+      inserted_at: g.inserted_at,
+      actions_30d: row.actions_30d,
+      reversed_30d: row.reversed_30d,
+      flags: row.flags
+    })
+  end
+
+  def nomination(%SosBharat.Moderation.Nomination{} = n) do
+    %{
+      id: n.id,
+      rank: n.rank,
+      state: n.state,
+      district_code: n.district_code,
+      points: n.points,
+      status: n.status,
+      note: n.note,
+      decided_at: n.decided_at,
+      inserted_at: n.inserted_at,
+      user: if(Ecto.assoc_loaded?(n.user), do: user_summary(n.user), else: nil)
+    }
+  end
 end

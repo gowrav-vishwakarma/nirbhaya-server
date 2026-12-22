@@ -10,6 +10,10 @@ defmodule SosBharat.Community.PostReport do
     field :resolution, :string
     field :resolved_by_id, :integer
     field :resolved_at, :utc_datetime_usec
+    # A community moderator's decision (docs/moderation.md); staff use resolved_by_id.
+    field :resolved_by_user_id, :integer
+    field :escalated_at, :utc_datetime_usec
+    field :escalated_by_user_id, :integer
     timestamps()
   end
 end

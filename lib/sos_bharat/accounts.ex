@@ -62,8 +62,12 @@ defmodule SosBharat.Accounts do
     end)
     |> Repo.transaction()
     |> case do
-      {:ok, %{referral: user}} -> {:ok, user}
-      {:error, _step, reason, _} -> {:error, reason}
+      {:ok, %{referral: updated}} ->
+        SosBharat.Moderation.on_place_changed(user, updated)
+        {:ok, updated}
+
+      {:error, _step, reason, _} ->
+        {:error, reason}
     end
   end
 

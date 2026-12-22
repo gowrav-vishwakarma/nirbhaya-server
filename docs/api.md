@@ -339,6 +339,49 @@ This is enforced on the server for every admin endpoint and channel, not just hi
   - global-only endpoints return 403 for area admins
   - the observer gets no personal fields anywhere.
 
+### 2.12b Community moderators (built 2026-12-22, design in [moderation.md](moderation.md))
+Community moderators use the app only. Ranks `district_1 < district_2 < state < national`; the range is the grant's
+`district_code` (district) or `state`, matched by equality. Rights = the rank's template (`moderation.ranks`) minus the
+grant's `removed_rights`. Errors: 403 `moderation_disabled` (kill switch), 403 `not_moderator` (none, suspended or
+revoked), 403 `forbidden` (no such right, or acting on a lower rank's action is required), 403 `own_content`,
+403 `outranked`, 404 outside the range, 429 `daily_cap`.
+
+**App** (`/api/v1/mod/*`, signed-in user):
+
+| Method | Path | Right | Notes |
+|---|---|---|---|
+| GET | `/mod/me` | — | `{enabled, moderator, grant{id,rank,level,label,state,district_code,status,suspended_until,reason,rights,removed_rights}, rights, mute_max_hours, cap{limit,used,left}}` |
+| GET | `/mod/reports?cursor` | reports.review | Open, not escalated reports on posts in range (not the moderator's own) |
+| POST | `/mod/reports/{id}/resolve` | reports.review / posts.hold | `{action: dismiss|escalate|hold_post, reason?}`. Escalate keeps it open for staff (`escalated_at`); hold sets the post `pending_review`. |
+| DELETE | `/mod/comments/{id}` | comments.remove | `{reason?}`; comment becomes `hidden` |
+| POST | `/mod/posts/{id}/hold` | posts.hold | `{reason?}`; post `pending_review` (staff review queue) |
+| POST | `/mod/users/{id}/mute` | users.mute | `{hours (1..rank mute_hours), reason?}`; a muted user can read but not post, comment or like (403 `muted`) |
+| POST | `/mod/moderators/{grant_id}/flag` | moderators.flag | `{reason}`; a lower-rank moderator in range, for admins to review |
+| GET | `/mod/actions?view=mine|reviewable` | — / actions.reverse | Own actions, or lower ranks' unreversed actions in range |
+| POST | `/mod/actions/{id}/reverse` | actions.reverse | `{reason?}`; only actions of a lower rank, never one's own |
+
+Every action returns `{id, action, rank, target_type, target_id, state, district_code, reason, meta, moderator, reversed,
+reversed_at, reverse_reason, inserted_at}` and is audit-logged as `{:user, id}` `moderation.<action>`.
+
+**Admin** (global admins with `moderators.manage`; 403 `global_only` for area admins):
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/admin/moderators?rank&status&source&state&q` | Community grants with `user{…, points, mod_promotion_blocked}`, `actions_30d`, `reversed_30d`, `flags` |
+| POST | `/admin/moderators` | Appoint `{user_id, rank, state?, district_code?, reason?}` (range defaults to the profile; adults only). Re-ranks an existing grant. |
+| GET/PATCH | `/admin/moderators/{id}` | PATCH `{action: suspend{until?,reason}|unsuspend|revoke{reason}|restrict{removed_rights}|demote{rank,reason}|narrow{district_code}|reapply}` |
+| GET | `/admin/moderators/settings` | Effective ranks, thresholds, auto-suspend, rights catalogue |
+| POST | `/admin/moderators/reapply` | `{rank}`: current template to every grant of that rank |
+| POST | `/admin/moderators/promotion-block` | `{user_id, blocked}` |
+| GET | `/admin/moderation-actions?user_id&grant_id&action` | The action log |
+| POST | `/admin/moderation-actions/{id}/reverse` | Staff undo of any action |
+| GET | `/admin/moderator-nominations?status` | From the daily job |
+| POST | `/admin/moderator-nominations/{id}/approve|decline` | `{note?}` |
+
+`GET /admin/reports?escalated=true` lists reports sent up by moderators. Config keys: `moderation.enabled`,
+`moderation.auto_promote`, `moderation.ranks`, `moderation.thresholds`, `moderation.auto_suspend`,
+`moderation.max_reversal_rate`. Daily job `Moderation.Workers.Promote` at 02:00 IST.
+
 ---
 
 ## 3. Realtime (Phoenix Channels, `/socket/websocket?token=<access>&vsn=2.0.0`)

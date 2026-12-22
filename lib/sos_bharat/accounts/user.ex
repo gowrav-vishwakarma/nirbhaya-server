@@ -104,6 +104,10 @@ defmodule SosBharat.Accounts.User do
     field :daily_like_limit, :integer, default: 100
     field :daily_comment_limit, :integer, default: 100
     field :points, :integer, default: 0
+
+    # Community moderation (docs/moderation.md): a moderator's mute, and the admin's promotion block.
+    field :muted_until, :utc_datetime_usec
+    field :mod_promotion_blocked, :boolean, default: false
     field :verified_at, :utc_datetime_usec
     field :last_seen_at, :utc_datetime_usec
     # Last known location (§8.2): only for trusted contacts raising an SOS; purged after 7 days.

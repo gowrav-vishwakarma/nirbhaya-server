@@ -146,11 +146,21 @@ reversed_at?)`, which feeds undo, the reversal rate and the audit log (`actor {:
 2. **Grants and scoped staff** (server built): `moderator_grants`, `district_code` on users/posts/sos_events,
    `Moderation.Scope` on admin queries, stats, broadcast and the SOS channel (replaces §2.12a's drawn areas),
    district/state pickers on the Admins page.
-3. **Community moderators**: ranks and settings, promotion job and nominations, controls, `moderation_actions`,
-   and the admin Moderators and Nominations pages.
+3. **Community moderators** (server built, api.md §2.12b): ranks and settings, promotion job and nominations,
+   controls, `moderation_actions`, the `/mod/*` app API, and the admin Moderators and Nominations pages.
 4. **App**: "Moderate" screen for holders (report queue, comment removal, rank and rights), promotion and suspension notices.
 
-## 8. Open questions
+## 8. Defaults taken while building phase 3
+
+- Moderators must be adults (no under-18 age groups), active and phone-verified.
+- One community grant per user. Ranks inside a district grow 1 → 2, then the range widens.
+- A comment removed by a moderator becomes `hidden`; a held post becomes `pending_review` (the existing staff queue).
+- Muting stops posting, commenting and liking; reading stays open. A moderator can't act on their own content, or
+  against a moderator of the same or a higher rank.
+- Changing the profile district/state suspends the grant (reason `moved`) until an admin unsuspends it.
+- Moderators stay anonymous to other users for now (open question 1).
+
+## 9. Open questions
 
 1. Should moderators be visible to users (badge on their posts), or anonymous?
 2. Should the district/state used for range be locked once a user holds a grant (so they can't "move" into another city)?

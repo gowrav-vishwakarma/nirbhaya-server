@@ -46,7 +46,8 @@ config :sos_bharat, Oban,
        {"30 */6 * * *", SosBharat.News.Workers.FetchNews, args: %{"kind" => "mediastack"}},
        {"0 22 * * *", SosBharat.Accounts.Workers.PurgeDeletedUsers},
        {"0 21 * * *", SosBharat.Accounts.Workers.CleanupOtps},
-       {"30 0,6,12,18 * * *", SosBharat.Community.Workers.ActivityDigest}
+       {"30 0,6,12,18 * * *", SosBharat.Community.Workers.ActivityDigest},
+       {"30 20 * * *", SosBharat.Moderation.Workers.Promote}
      ]}
   ]
 

@@ -15,7 +15,7 @@ defmodule SosBharat.Admin do
   @permissions ~w(stats.read sos.read sos.manage sos.watch users.read users.write users.block
     users.delete posts.read posts.moderate news.read news.write rewards.read rewards.write
     feedback.read config.read config.write admins.manage audit.read notify.send shops.read
-    shops.moderate care.read care.investigate)
+    shops.moderate care.read care.investigate moderators.manage)
 
   @max_failed_logins 5
   @lockout_s 15 * 60
@@ -679,6 +679,13 @@ defmodule SosBharat.Admin do
   def list_reports(params, admin \\ nil) do
     q = from(r in PostReport, preload: [post: :user, reporter: []])
     q = if s = blank(params["status"]), do: where(q, [r], r.status == ^s), else: q
+
+    # Sent up by a community moderator (docs/moderation.md).
+    q =
+      if params["escalated"] in ["true", true],
+        do: where(q, [r], not is_nil(r.escalated_at)),
+        else: q
+
     q |> Scope.apply(:reports, admin) |> Pagination.by_id_desc(params)
   end
 
@@ -834,7 +841,14 @@ defmodule SosBharat.Admin do
     "web_push.vapid_public_key" => :string,
     "web_push.firebase_web" => :map,
     "news.sources" => :map,
-    "feed.shuffle" => {:number, 0, 0.5}
+    "feed.shuffle" => {:number, 0, 0.5},
+    # Community moderators (docs/moderation.md §3–5); maps are merged over the defaults.
+    "moderation.enabled" => :boolean,
+    "moderation.auto_promote" => :boolean,
+    "moderation.ranks" => :map,
+    "moderation.thresholds" => :map,
+    "moderation.auto_suspend" => :map,
+    "moderation.max_reversal_rate" => {:number, 0, 1}
   }
 
   def config_schema, do: @config_schema

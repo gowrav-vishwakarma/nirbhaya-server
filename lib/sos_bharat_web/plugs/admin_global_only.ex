@@ -7,7 +7,7 @@ defmodule SosBharatWeb.Plugs.AdminGlobalOnly do
   alias SosBharat.Moderation.Scope
   alias SosBharatWeb.Problem
 
-  @global_only ~r{^/api/v1/admin/(news|config|storage|roles|permissions|admins|point-rules|search-synonyms|post-categories|banned-phrases|leaderboard|care|suggestions)(/|$)}
+  @global_only ~r{^/api/v1/admin/(news|config|storage|roles|permissions|admins|point-rules|search-synonyms|post-categories|banned-phrases|leaderboard|care|suggestions|moderators|moderator-nominations|moderation-actions)(/|$)}
 
   def global_only?(path), do: Regex.match?(@global_only, path)
 
