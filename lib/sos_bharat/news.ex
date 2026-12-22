@@ -53,11 +53,11 @@ defmodule SosBharat.News do
 
     limit = Pagination.limit(params)
 
-    with {:ok, cursor} <- Pagination.decode(params["cursor"]) do
+    with {:ok, cursor} <- Pagination.decode(params["cursor"]),
+         {:ok, cursor} <- time_cursor(cursor) do
       q =
         case cursor do
-          [at, id] when is_binary(at) and is_integer(id) ->
-            {:ok, at, _} = DateTime.from_iso8601(at)
+          [at, id] ->
             where(q, [a], a.published_at < ^at or (a.published_at == ^at and a.id < ^id))
 
           _ ->
@@ -74,6 +74,14 @@ defmodule SosBharat.News do
       Pagination.page(rows, limit, &[DateTime.to_iso8601(&1.published_at), &1.id])
     end
   end
+
+  defp time_cursor(nil), do: {:ok, nil}
+
+  defp time_cursor([at, id]) when is_binary(at) and is_integer(id) do
+    with {:ok, at} <- Pagination.cursor_time(at), do: {:ok, [at, id]}
+  end
+
+  defp time_cursor(_), do: {:error, :bad_cursor}
 
   defp filter(q, v, _fun) when v in [nil, ""], do: q
   defp filter(q, v, fun) when is_binary(v), do: fun.(q, v)

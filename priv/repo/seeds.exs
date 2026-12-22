@@ -57,14 +57,7 @@ for {key, value} <- defaults do
 end
 
 # ---------------------------------------------------------------- search synonyms (§7.2)
-Repo.insert_all(
-  "search_synonyms",
-  for(
-    {term, canonical} <- SosBharat.Search.Synonyms.defaults(),
-    do: %{term: term, canonical: canonical, inserted_at: now, updated_at: now}
-  ),
-  on_conflict: :nothing
-)
+SosBharat.Search.Synonyms.insert_defaults()
 
 # ---------------------------------------------------------------- admin roles
 permissions = SosBharat.Admin.permissions()

@@ -264,7 +264,7 @@ defmodule SosBharat.Bench do
       |> Keyword.merge(database: @db, pool_size: 4, log: false, timeout: :infinity)
 
     Application.put_env(:sos_bharat, SosBharat.Repo, config)
-    Application.put_env(:sos_bharat, :cache_enabled, false)
+    Application.put_env(:sos_bharat, :cache_enabled, [:search_synonyms])
 
     if opts[:create] do
       case SosBharat.Repo.__adapter__().storage_up(config) do
@@ -302,7 +302,11 @@ defmodule SosBharat.Bench do
 
     busy = Repo.get!(User, busy_id)
     [[event_id]] = Repo.query!("SELECT max(id) FROM sos_events").rows
-    terms = ~w(atta aata rice doodh masala shoes soap आटा biscuits paneer kirana medicos chawal)
+
+    terms =
+      ~w(atta aata rice doodh masala shoes soap आटा biscuits paneer kirana medicos chawal) ++
+        ["5 kg aata chahiye", "amul doodh", "medical near me", "ashirvad atta", "garm masla"]
+
     prefixes = ~w(at ri mas sho bis pan ama tat gh)
 
     near = fn c ->
@@ -313,6 +317,7 @@ defmodule SosBharat.Bench do
     ok = fn
       {:ok, _} -> :ok
       {:ok, _, _} -> :ok
+      {:ok, _, _, _} -> :ok
       %{} -> :ok
       other -> raise "unexpected #{inspect(other)}"
     end

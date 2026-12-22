@@ -67,11 +67,11 @@ Results on 2026-12-21 (dev machine, PostgreSQL 17 in Docker, 200 runs, caches of
 | query | p50 ms | p95 ms |
 |---|---:|---:|
 | feed (1000 km, ranked) | 43.6 | 50.1 |
-| feed search q=water | 24.4 | 36.0 |
+| feed search q=water * | 47.8 | 66.8 |
 | shops nearby (20 km) | 1.1 | 1.7 |
-| search nearby (5 km) | 7.8 | 14.3 |
-| search nearby (25 km) | 30.7 | 46.7 |
-| search suggest | 3.6 | 7.2 |
+| search nearby (5 km) * | 14.5 | 76.9 |
+| search nearby (25 km) * | 52.7 | 80.0 |
+| search suggest * | 31.4 | 47.6 |
 | SOS volunteer lookup (1 km) | 1.4 | 2.2 |
 | SOS volunteer lookup (3 km) | 3.8 | 6.9 |
 | alerts list | 0.1 | 0.2 |
@@ -84,6 +84,8 @@ Results on 2026-12-21 (dev machine, PostgreSQL 17 in Docker, 200 runs, caches of
 | admin users q=name | 0.4 | 0.5 |
 | admin users q=phone | 0.1 | 0.3 |
 | admin SOS list (active) | 0.4 | 0.5 |
+
+\* measured again on 2026-12-22 after the search rebuild, while other programs kept the computer busy (load 26).
 
 Targets: search p95 < 80 ms, feed < 100 ms, volunteer lookup < 30 ms. The country and city leaderboards are shared by
 every caller and cached for 5 minutes (one computation per scope per 5 minutes), so their SQL time is not on the

@@ -41,7 +41,7 @@ defmodule SosBharat.Community do
   WITH params AS (
     SELECT CASE WHEN $1::float8 IS NULL THEN NULL
                 ELSE ST_SetSRID(ST_MakePoint($1::float8, $2::float8), 4326)::geography END AS here,
-           CASE WHEN $4::text IS NULL THEN NULL ELSE plainto_tsquery('simple', $4::text) END AS q
+           CASE WHEN $4::text IS NULL THEN NULL ELSE to_tsquery('simple', $4::text) END AS q
   ),
   cand AS (
     (SELECT p.id FROM posts p
@@ -52,7 +52,7 @@ defmodule SosBharat.Community do
        AND (p.expires_at IS NULL OR p.expires_at > $3::timestamptz)
        AND ($1::float8 IS NULL OR (p.geo IS NOT NULL AND ST_Distance(p.geo,
              ST_SetSRID(ST_MakePoint($1::float8, $2::float8), 4326)::geography, false) <= $6::float8))
-       AND ($4::text IS NULL OR p.search @@ plainto_tsquery('simple', $4::text))
+       AND ($4::text IS NULL OR p.search @@ to_tsquery('simple', $4::text))
      ORDER BY p.inserted_at DESC, p.id DESC
      LIMIT $11)
     UNION
@@ -63,7 +63,7 @@ defmodule SosBharat.Community do
        AND (p.expires_at IS NULL OR p.expires_at > $3::timestamptz)
        AND ST_DWithin(p.geo, ST_SetSRID(ST_MakePoint($1::float8, $2::float8), 4326)::geography,
                       LEAST($12::float8, $6::float8))
-       AND ($4::text IS NULL OR p.search @@ plainto_tsquery('simple', $4::text))
+       AND ($4::text IS NULL OR p.search @@ to_tsquery('simple', $4::text))
      ORDER BY p.inserted_at DESC, p.id DESC
      LIMIT $13)
   ),
@@ -116,18 +116,8 @@ defmodule SosBharat.Community do
          {:ok, q} <- search_query(params["q"]),
          {:ok, kinds} <- feed_kinds(params["kinds"]),
          kinds = without_jobs_for_minors(kinds, viewer),
-         {:ok, cursor} <- Pagination.decode(params["cursor"]) do
-      {ref_time, cs, cid, seed} =
-        case cursor do
-          [t, s, id, seed]
-          when is_binary(t) and is_number(s) and is_integer(id) and is_integer(seed) ->
-            {:ok, at, _} = DateTime.from_iso8601(t)
-            {at, s * 1.0, id, seed}
-
-          _ ->
-            {Clock.now(), nil, nil, :rand.uniform(1_000_000_000)}
-        end
-
+         {:ok, cursor} <- Pagination.decode(params["cursor"]),
+         {:ok, {ref_time, cs, cid, seed}} <- feed_cursor(cursor) do
       shuffle = if q, do: 0.0, else: shuffle_strength()
 
       {lng, lat} = if geo, do: geo.coordinates, else: {nil, nil}
@@ -336,6 +326,17 @@ defmodule SosBharat.Community do
   @doc "Under 18 (age groups under_13 and 13–18)."
   def minor?(%User{age_group: g}), do: g in @minor_age_groups
 
+  defp feed_cursor([t, s, id, seed])
+       when is_binary(t) and is_number(s) and is_integer(id) and is_integer(seed) do
+    with {:ok, at} <- Pagination.cursor_time(t), do: {:ok, {at, s * 1.0, id, seed}}
+  end
+
+  defp feed_cursor(nil), do: {:ok, {Clock.now(), nil, nil, :rand.uniform(1_000_000_000)}}
+  defp feed_cursor(_), do: {:error, :bad_cursor}
+
+  @doc "The kinds this viewer may see: minors don't get jobs. No viewer: all."
+  def kinds_for(kinds, viewer), do: without_jobs_for_minors(kinds, viewer)
+
   defp without_jobs_for_minors(kinds, %User{age_group: g}) when g in @minor_age_groups,
     do: List.delete(kinds, "job")
 
@@ -361,11 +362,11 @@ defmodule SosBharat.Community do
   defp search_query(""), do: {:ok, nil}
 
   defp search_query(q) when is_binary(q) do
-    q = q |> String.downcase() |> String.replace(~r/[^\p{L}\p{N}\s]/u, " ") |> String.trim()
+    qn = SosBharat.Search.Synonyms.normalize(q)
 
-    if String.length(q) >= 3 and String.length(q) <= 100,
-      do: {:ok, q},
-      else: {:error, {:validation, %{q: ["must be 3-100 characters"]}}}
+    if String.length(qn) >= 2 and String.length(q) <= 100,
+      do: {:ok, SosBharat.Search.tsquery(qn)},
+      else: {:error, {:validation, %{q: ["must be 2-100 characters"]}}}
   end
 
   defp search_query(_), do: {:error, {:validation, %{q: ["is invalid"]}}}
@@ -772,7 +773,8 @@ defmodule SosBharat.Community do
   def likes(%Post{id: pid}, params) do
     limit = Pagination.limit(params)
 
-    with {:ok, cursor} <- Pagination.decode(params["cursor"]) do
+    with {:ok, cursor} <- Pagination.decode(params["cursor"]),
+         {:ok, cursor} <- likes_cursor(cursor) do
       q =
         from l in "post_likes",
           join: u in User,
@@ -785,7 +787,6 @@ defmodule SosBharat.Community do
       q =
         case cursor do
           [at, uid] ->
-            {:ok, at, _} = DateTime.from_iso8601(at)
             where(q, [l], l.inserted_at < ^at or (l.inserted_at == ^at and l.user_id < ^uid))
 
           _ ->
@@ -795,6 +796,14 @@ defmodule SosBharat.Community do
       Pagination.page(Repo.all(q), limit, &[DateTime.to_iso8601(&1.at), &1.user_id])
     end
   end
+
+  defp likes_cursor(nil), do: {:ok, nil}
+
+  defp likes_cursor([at, uid]) when is_binary(at) and is_integer(uid) do
+    with {:ok, at} <- Pagination.cursor_time(at), do: {:ok, [at, uid]}
+  end
+
+  defp likes_cursor(_), do: {:error, :bad_cursor}
 
   # ------------------------------------------------------------------ comments
 

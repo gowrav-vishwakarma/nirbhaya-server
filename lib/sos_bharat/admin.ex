@@ -652,8 +652,11 @@ defmodule SosBharat.Admin do
 
     q =
       case blank(params["q"]) do
-        nil -> q
-        term -> where(q, [p], fragment("? @@ plainto_tsquery('simple', ?)", p.search, ^term))
+        nil ->
+          q
+
+        term ->
+          where(q, [p], fragment("? @@ plainto_tsquery('simple', sb_norm(?))", p.search, ^term))
       end
 
     q |> Scope.apply(:posts, admin) |> Pagination.by_id_desc(params)

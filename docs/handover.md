@@ -17,8 +17,11 @@ pushed with the code.
   now let taps through, so they can't block a button such as Send SOS.
 - **Done:** item 5, contacts, profile, places, volunteering (`frontend-v3/e2e/account.spec.mjs`). The
   router now refreshes only when sign-in state changes: before, saving could undo a closing screen.
+- **Done:** item 6, first part: news and search (`frontend-v3/e2e/news.spec.mjs`, `search.spec.mjs`). Search was
+  rebuilt for how people type; add words in `backend-v3/priv/search_words.txt` and queries in
+  `search_real_life_test.exs`. After pulling, run `bin/mix ecto.migrate` and `bin/e2e up`.
 - **Rule:** a feature counts as tested only on the real API; tests on the fake server are an extra.
-- **Next:** item 6, news, search, moderation, alerts.
+- **Next:** the rest of item 6: community moderators, alerts list, neighbourhood home.
 - **Before switching computers:** run `git status` and `git log origin/v3..v3` in all three
   projects; anything shown is only on that computer until it is pushed.
 

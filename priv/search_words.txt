@@ -1,0 +1,288 @@
+# Everyday words that mean the same thing when people search (docs/api.md §7.2).
+#
+#   main word: other words, spellings, brands and scripts
+#
+# * A term may appear only once in the whole file (a test checks this).
+# * Spellings that sound alike (aa/a, ee/i, oo/u, v/w, z/j, double letters) and small typing
+#   mistakes are handled by the search; list a spelling only when it is really different.
+# * A brand people use as the product's name belongs here too (surf, colgate, maggi).
+# * After editing, run seeds or a migration: the table search_synonyms is what the server reads.
+#   Admins can add words there without a release (Admin > Search words).
+
+# ---- staples
+atta: flour, wheat flour, gehun atta, gehu, gehun, chakki atta, aashirvaad, ashirvad, आटा, गेहूं, गेहूं का आटा, આટો, લોટ, ઘઉં, ઘઉંનો લોટ
+maida: refined flour, मैदा, મેંદો
+besan: gram flour, chickpea flour, chane ka atta, बेसन, ચણાનો લોટ, બેસન
+sooji: suji, rava, rawa, semolina, सूजी, रवा, સોજી, રવો
+rice: chawal, chaval, basmati, चावल, बासमती, ચોખા, ભાત
+poha: chivda, flattened rice, पोहा, પૌંઆ
+dal: daal, lentils, pulses, दाल, દાળ
+toor dal: arhar dal, tuvar dal, tur dal, arhar, tuvar, तूर दाल, अरहर दाल, તુવેર દાળ
+moong dal: moong, mung, green gram, मूंग, मूंग दाल, મગ, મગની દાળ
+chana dal: चना दाल, ચણાની દાળ
+urad dal: urad, उड़द, उड़द दाल, અડદ
+masoor dal: masoor, मसूर, મસૂર
+rajma: kidney beans, राजमा, રાજમા
+chole: chana, kabuli chana, chickpeas, chhole, छोले, चना, ચણા
+sugar: cheeni, chini, shakkar, चीनी, शक्कर, ખાંડ
+jaggery: gur, gud, गुड़, ગોળ
+salt: namak, नमक, મીઠું
+oil: tel, cooking oil, refined oil, khane ka tel, refined, तेल, खाने का तेल, તેલ, ખાવાનું તેલ
+mustard oil: sarso tel, sarson tel, sarso ka tel, kachi ghani, सरसों तेल, सरसों का तेल, સરસવનું તેલ
+groundnut oil: peanut oil, singtel, sing tel, moongfali tel, मूंगफली तेल, સીંગતેલ
+coconut oil: nariyal tel, parachute, नारियल तेल, નાળિયેર તેલ
+ghee: desi ghee, घी, ઘી
+spices: masala, masale, मसाला, मसाले, મસાલા
+garam masala: गरम मसाला, ગરમ મસાલો
+turmeric: haldi, हल्दी, હળદર
+chilli powder: mirchi powder, lal mirch, red chilli, mirch powder, लाल मिर्च, મરચું પાવડર, લાલ મરચું
+green chilli: hari mirch, mirchi, mirch, मिर्ची, हरी मिर्च, મરચાં, લીલા મરચાં
+cumin: jeera, zeera, जीरा, જીરું
+coriander: dhania, dhaniya, cilantro, kothmir, धनिया, ધાણા, કોથમીર
+black pepper: kali mirch, काली मिर्च, મરી
+cardamom: elaichi, ilaychi, इलायची, એલચી
+dry fruits: dryfruit, mewa, kaju, badam, almond, cashew, kishmish, raisins, pista, सूखे मेवे, काजू, बादाम, કાજુ, બદામ, સૂકો મેવો
+pickle: achar, aachar, अचार, અથાણું
+papad: पापड़, પાપડ
+
+# ---- dairy, eggs, meat
+milk: doodh, dudh, dhudh, amul milk, दूध, દૂધ
+curd: dahi, yogurt, yoghurt, dahin, दही, દહીં
+paneer: cottage cheese, panir, पनीर, પનીર
+butter: makhan, makkhan, मक्खन, માખણ
+buttermilk: chaas, chhachh, mattha, छाछ, છાશ
+cheese: चीज़, ચીઝ
+eggs: egg, anda, ande, अंडा, अंडे, ઈંડા, ઇંડા
+chicken: murga, murgi, चिकन, मुर्गा, ચિકન
+mutton: gosht, bakra, meat, मटन, મટન
+fish: machli, machhi, मछली, માછલી
+
+# ---- vegetables and fruit
+vegetables: sabzi, sabji, subzi, vegetable, sabziwala, bhaji, tarkari, green grocer, सब्जी, भाजी, શાક, શાકભાજી
+fruits: phal, fal, fruit, फल, ફળ, ફ્રૂટ
+onion: pyaz, pyaaz, pyaj, kanda, प्याज, कांदा, ડુંગળી, કાંદા
+potato: aloo, alu, batata, bateta, आलू, बटाटा, બટાકા, બટેટા
+tomato: tamatar, tameta, टमाटर, ટામેટા, ટામેટાં
+garlic: lahsun, lasun, lasan, लहसुन, લસણ
+ginger: adrak, adu, अदरक, આદુ
+lemon: nimbu, neembu, limbu, नींबू, લીંબુ
+cauliflower: gobi, gobhi, phool gobi, गोभी, ફ્લાવર, ફુલાવર
+cabbage: patta gobi, bandh gobi, पत्ता गोभी, કોબી, કોબીજ
+brinjal: baingan, eggplant, ringan, बैंगन, રીંગણ, રીંગણા
+okra: bhindi, lady finger, ladyfinger, भिंडी, ભીંડા
+peas: matar, mutter, vatana, मटर, વટાણા
+spinach: palak, पालक, પાલક
+carrot: gajar, गाजर, ગાજર
+cucumber: kheera, khira, kakdi, खीरा, ककड़ी, કાકડી
+banana: kela, kele, केला, केले, કેળા, કેળાં
+apple: seb, saib, safarjan, सेब, સફરજન
+mango: aam, keri, kesar aam, आम, કેરી
+orange: santra, narangi, संतरा, સંતરા, નારંગી
+grapes: angoor, draksh, अंगूर, દ્રાક્ષ
+coconut: nariyal, nariyal pani, नारियल, નાળિયેર
+
+# ---- packaged food and drinks
+bread: pav, double roti, pao, ब्रेड, पाव, પાઉં, બ્રેડ
+biscuit: biscuits, biskut, biskit, cookies, parle g, parleg, marie gold, good day, बिस्कुट, બિસ્કિટ
+noodles: maggi, magi, maggie, yippee, मैगी, नूडल्स, મેગી
+chips: lays, wafers, kurkure, चिप्स, વેફર, ચિપ્સ
+namkeen: bhujia, sev, chivda namkeen, farsan, haldiram, नमकीन, ફરસાણ, નમકીન
+chocolate: dairy milk, cadbury, choclate, चॉकलेट, ચોકલેટ
+tea: chai, chaha, चाय, ચા, ચાય, tea powder, chai patti, chaipatti, tea leaves, chaha patti, चाय पत्ती, ચાની પત્તી
+coffee: nescafe, bru, कॉफी, કોફી
+cold drink: cold drinks, coldrink, soft drink, thanda, soda, coke, coca cola, pepsi, thums up, thumsup, sprite, fanta, 7 up, कोल्ड ड्रिंक, ठंडा, ઠંડુ પીણું, કોલ્ડ ડ્રિંક
+juice: ras, जूस, રસ, જ્યુસ
+water: pani, paani, bisleri, mineral water, pani bottle, water bottle, water can, aquafina, kinley, पानी, પાણી
+ice cream: icecream, kulfi, आइसक्रीम, कुल्फी, આઈસ્ક્રીમ
+honey: shahad, madh, शहद, મધ
+
+# ---- home and personal care
+soap: sabun, sabu, lifebuoy, lux, dettol soap, nahane ka sabun, bathing soap, साबुन, સાબુ
+detergent: surf, surf excel, washing powder, ariel, tide, ghadi detergent, nirma, kapde dhone powder, kapde dhone ka powder, kapde dhone ka sabun, kapde ka sabun, sarf, वाशिंग पाउडर, सर्फ, વોશિંગ પાવડર
+dish wash: vim, vim bar, bartan sabun, bartan dhone, dishwash, बर्तन साबुन, વાસણ ધોવાનો સાબુ
+floor cleaner: phenyl, finail, lizol, pocha, फिनाइल, ફિનાઈલ
+toilet cleaner: harpic, हार्पिक
+shampoo: shampu, clinic plus, head shoulders, head and shoulder, sunsilk, शैम्पू, શેમ્પૂ
+toothpaste: tooth paste, colgate, colget, pepsodent, manjan, dant manjan, टूथपेस्ट, कोलगेट, ટૂથપેસ્ટ, કોલગેટ
+toothbrush: tooth brush, टूथब्रश
+hair oil: baal ka tel, sar ka tel, बालों का तेल, વાળનું તેલ
+face cream: fair lovely, glow lovely, cold cream, ponds, फेस क्रीम
+sanitary pads: sanitary pad, pads, whisper, stayfree, sanitary napkin, period pads, सैनिटरी पैड, સેનેટરી પેડ
+diapers: diaper, daiper, pampers, huggies, mamy poko, baby pants, pampers pants, nappy, डायपर, ડાયપર
+mosquito: machar, machhar, good knight, all out, mortein, odomos, मच्छर, મચ્છર
+broom: jhadu, झाड़ू, સાવરણી, ઝાડુ
+bucket: balti, बाल्टी, ડોલ
+utensils: bartan, bartan store, steel bartan, बर्तन, વાસણ
+candle: mombatti, मोमबत्ती, મીણબત્તી
+matchbox: machis, माचिस, માચીસ
+incense: agarbatti, dhoop, अगरबत्ती, અગરબત્તી
+puja items: pooja samagri, puja samagri, puja saman, पूजा सामग्री, પૂજા સામગ્રી
+flowers: phool, fool, phool mala, flower, florist, फूल, ફૂલ
+gas cylinder: lpg, gas, cylinder, silendar, gas silendar, rasoi gas, indane, bharat gas, गैस, सिलेंडर, गैस सिलेंडर, ગેસ, સિલિન્ડર
+bulb: led bulb, batti, tube light, बल्ब, બલ્બ
+battery: cell, inverter battery, बैटरी, બેટરી
+
+# ---- medicine and health
+medicine: dawai, dawa, davai, davayi, pharmacy, chemist, medical, medical store, medical stores, medicos, tablet, goli, dawakhana, दवा, दवाई, दवाइयां, मेडिकल, केमिस्ट, गोली, દવા, મેડિકલ, કેમિસ્ટ
+paracetamol: crocin, dolo, calpol, bukhar, fever, sar dard, sir dard, headache, bukhar dawa, sar dard goli, बुखार, सिर दर्द, તાવ, માથાનો દુખાવો
+doctor: daktar, dr, clinic, physician, physicians, doctors, hospital, aspatal, डॉक्टर, अस्पताल, क्लिनिक, ડૉક્ટર, હોસ્પિટલ, દવાખાનું
+dentist: dental, dant doctor, daant, teeth doctor, दांत, डेंटिस्ट, દાંત, ડેન્ટિસ્ટ
+eye doctor: eye specialists, aankh doctor, eye hospital, आंख डॉक्टर, આંખના ડૉક્ટર
+spectacles: chashma, glasses, optical, optician, specs, चश्मा, ચશ્મા
+blood test: pathology, path lab, diagnostic, diagnostic labs, khoon ki janch, lab test, खून की जांच, લોહીની તપાસ
+ambulance: एम्बुलेंस, એમ્બ્યુલન્સ
+bandage: band aid, patti, पट्टी, પાટો
+mask: face mask, मास्क, માસ્ક
+veterinary: pet doctor, janwar doctor, vet, पशु चिकित्सक, પશુ ડૉક્ટર
+
+# ---- shops
+grocery: kirana, kirane, kiryana, karyana, general store, provision, provision store, parchun, parchoon, ration, rashan, departmental store, supermarket, किराना, राशन, जनरल स्टोर, કરિયાણું, કરિયાણા, રાશન
+sweets: mithai, mithaiwala, halwai, sweet, sweet shop, desserts, barfi, laddu, ladoo, jalebi, gulab jamun, kaju katli, मिठाई, हलवाई, મીઠાઈ
+bakery: cake, kek, pastry, birthday cake, cake shop, केक, बेकरी, કેક, બેકરી
+restaurant: khana, khaana, hotel khana, dhaba, food, bhojnalaya, thali, खाना, ढाबा, रेस्टोरेंट, જમવાનું, રેસ્ટોરન્ટ
+tiffin: tiffin service, dabba, home food, mess, ghar ka khana, टिफिन, ટિફિન
+catering: caterers, caterer, halwai order, कैटरिंग, કેટરિંગ
+clothes: kapde, kapda, garments, cloth, readymade, fashion, कपड़े, कपड़ा, કપડાં, કપડા
+saree: sari, saari, sadi, sarees, साड़ी, સાડી
+t shirt: tshirt, tee shirt, टी शर्ट, ટી શર્ટ
+kurta: kurti, kurtis, कुर्ता, कुर्ती, કુર્તી, ઝભ્ભો
+blanket: kambal, rajai, razai, कंबल, रजाई, ધાબળો
+shoes: joote, joota, jute, juta, footwear, shoe, sneakers, जूते, जूता, બૂટ, જૂતા
+slippers: chappal, chappals, sandal, sandals, चप्पल, ચંપલ
+stationery: stationary, pen, pencil, स्टेशनरी, પેન, સ્ટેશનરી
+notebook: copy, copies, kapi, register, कॉपी, નોટબુક, ચોપડા
+books: kitab, kitaab, book, pustak, किताब, किताबें, ચોપડી, પુસ્તક
+toys: khilona, khilone, toy, खिलौने, રમકડાં
+gift: gifts, gift shop, tohfa, गिफ्ट, ભેટ, ગિફ્ટ
+jewellery: jewelry, jeweller, jewellers, gehne, zewar, sunar, सुनार, गहने, सोनी, ઘરેણાં
+furniture: sofa, almirah, almari, bed, mez, फर्नीचर, अलमारी, ફર્નિચર, કબાટ
+hardware: hardware store, paint, cement, sanitary fittings, हार्डवेयर, હાર્ડવેર
+
+# ---- phones and electronics
+mobile: phone, mobail, smartphone, mobile phone, मोबाइल, फोन, મોબાઈલ, ફોન
+recharge: mobile recharge, richarge, bill payment, phone recharge, रिचार्ज, રિચાર્જ
+charger: chargar, charging cable, चार्जर, ચાર્જર
+earphones: headphone, headphones, earphone, earbuds, ear phone, हेडफोन, ઈયરફોન
+tv: television, t v, led tv, टीवी, ટીવી
+fridge: refrigerator, freeze, frij, फ्रिज, ફ્રિજ
+washing machine: वाशिंग मशीन, વોશિંગ મશીન
+ac: a c, air conditioner, air conditioning, एसी, એસી
+cooler: air cooler, कूलर, કૂલર
+fan: pankha, ceiling fan, पंखा, પંખો
+computer: laptop, desktop, कंप्यूटर, लैपटॉप, કોમ્પ્યુટર, લેપટોપ
+xerox: photocopy, photo copy, print out, printout, zerox, फोटोकॉपी, ઝેરોક્ષ
+
+# ---- services
+repair: repairing, reparing, ripair, mechanic, servicing, theek, thik, thik karna, theek karwana, mistri, mistry, रिपेयर, मरम्मत, ठीक, मिस्त्री, રિપેર, રિપેરિંગ, મિસ્ત્રી
+ac repair: ac service, ac mechanic, ac servicing, ac repairing, ac wala, एसी रिपेयर, એસી રિપેર
+electrician: bijli wala, bijli, bijli kaam, bijli mistri, electrical, electrition, light wala, light theek, light thik, light repair, wiring, vairing, electric work, बिजली, बिजली वाला, इलेक्ट्रीशियन, ઇલેક્ટ્રિશિયન, વીજળી, લાઈટવાળો
+plumber: plumbing, plamber, nal, nal wala, tap repair, nalka, pipe leak, leakage, प्लंबर, नल, नल वाला, પ્લમ્બર, નળ
+carpenter: badhai, barhai, wood work, lakdi kaam, suthar, बढ़ई, સુથાર
+painter: painting, putai, rang wala, whitewash, पुताई, पेंटर, રંગકામ
+tailor: darzi, darji, silai, stitching, boutique, sewing, दर्जी, सिलाई, દરજી, સિલાઈ
+laundry: dhobi, dry clean, dry cleaning, dry cleaners, press wala, ironing, istri, iron, धोबी, इस्त्री, ધોબી, ઈસ્ત્રી
+salon: saloon, barber, nai, hair cut, haircut, hair salon, parlour, parlor, beauty parlour, beauty parlor, beautician, beauty, baal katwana, baal cutting, नाई, सैलून, पार्लर, बाल काटने, વાળંદ, સલૂન, પાર્લર
+mehndi: mehendi, henna, मेहंदी, મહેંદી
+maid: kaam wali, kaam wali bai, kamwali, kaamwali, house help, bai, naukrani, domestic help, servant, jhadu pocha, safai, cleaning, house cleaning, सफाई, સફાઈ, काम वाली, कामवाली, कामवाली बाई, કામવાળી, કામવાળી બાઈ
+cook: khana banane wali, khana banane wala, rasoiya, maharaj, cooking, रसोइया, खाना बनाने वाली, રસોઈયો, રસોઈ
+babysitter: ayah, aaya, nanny, baby care, creche, आया, આયા
+security guard: watchman, chowkidar, guard, चौकीदार, ચોકીદાર
+driver: draivar, chauffeur, ड्राइवर, ડ્રાઈવર
+taxi: cab, car rental, gadi kiraya, auto, rickshaw, riksha, टैक्सी, ऑटो, रिक्शा, ટેક્સી, રિક્ષા
+courier: parcel, delivery boy, कूरियर, કુરિયર
+packers movers: packers, movers, packers and movers, saman shifting, tempo, chhota hathi, पैकर्स, ટેમ્પો
+puncture: panchar, pancher, tyre, tyre repair, tire, पंचर, टायर, પંચર, ટાયર
+bike repair: bike mechanic, scooter repair, bike service, two wheeler repair, बाइक रिपेयर, બાઈક રિપેર
+car repair: car service, car mechanic, car wash, garage, गैरेज, ગેરેજ
+petrol: petrol pump, fuel, diesel, पेट्रोल, પેટ્રોલ
+photographer: photo studio, photography, photo, passport photo, फोटोग्राफर, ફોટોગ્રાફર
+pandit: pujari, priest, पंडित, પંડિત, મહારાજ
+tutor: tuition, tution, tuitions, home tutor, coaching, teacher, tutors, tushan, padhane wala, padhai, padhane, classes, ट्यूशन, कोचिंग, शिक्षक, पढ़ाई, पढ़ाने वाला, ટ્યુશન, શિક્ષક, કોચિંગ
+gym: fitness, exercise, जिम, જિમ
+lawyer: vakil, advocate, legal, वकील, વકીલ
+key maker: chabi, chabi wala, duplicate key, lock, tala, चाबी, ताला, ચાવી, તાળું
+scrap: kabadi, kabadi wala, kabaadi, raddi, bhangar, कबाड़ी, रद्दी, ભંગાર, પસ્તી
+tent house: tent, shamiyana, mandap, टेंट, મંડપ
+pest control: deemak, cockroach, termite, khatmal, दीमक, ઊધઈ
+ro service: water purifier, ro, aquaguard, kent, आरओ, આરઓ
+bank: atm, बैंक, एटीएम, બેંક
+
+# ---- homes, jobs, second hand
+rent: rental, kiraya, kiraye, kiraye par, bhada, bhade, on rent, to let, tolet, किराया, किराए, किराये, ભાડું, ભાડે
+house: flat, room, kamra, makan, ghar, bhk, apartment, pg, hostel, home for rent, मकान, घर, कमरा, फ्लैट, મકાન, ઘર, રૂમ, ફ્લેટ
+plot: zameen, jameen, zamin, land, जमीन, प्लॉट, જમીન, પ્લોટ
+job: jobs, naukri, nokri, vacancy, hiring, rozgar, kaam chahiye, staff, नौकरी, रोजगार, નોકરી
+second hand: old, used, purana, purani, purane, secondhand, पुराना, पुरानी, જૂનું, જૂની
+cycle: bicycle, saikil, साइकिल, સાયકલ
+bike: motorcycle, scooter, scooty, activa, splendor, motorbike, बाइक, स्कूटर, સ્કૂટર, બાઈક
+car: gaadi, gadi, vehicle, गाड़ी, कार, ગાડી, કાર
+
+# ---- more for the home
+chair: kursi, stool, कुर्सी, ખુરશી
+table: tebal, study table, टेबल, ટેબલ
+mattress: gadda, gadde, gaddi, गद्दा, ગાદલું
+bedsheet: chadar, chaddar, bed sheet, चादर, ચાદર
+curtain: parda, parde, curtains, पर्दा, પડદા
+pillow: takiya, तकिया, ઓશીકું
+towel: tauliya, toliya, तौलिया, ટુવાલ
+umbrella: chhata, chatri, chhatri, छाता, છત્રી
+raincoat: barsati, rain coat, रेनकोट, રેઈનકોટ
+pressure cooker: cooker, kukar, कुकर, કૂકર
+gas stove: chulha, stove, gas chulha, चूल्हा, ચૂલો, ગેસ સ્ટવ
+mixer: mixer grinder, mixie, grinder, juicer, मिक्सर, મિક્સર
+iron press: press, clothes iron, प्रेस, પ્રેસ
+geyser: water heater, gijar, geezer, गीजर, ગીઝર
+heater: room heater, हीटर, હીટર
+water tank: tanki, pani tanki, sintex, टंकी, ટાંકી
+water tanker: tanker, pani tanker, टैंकर, ટેન્કર
+plants: paudhe, paudha, nursery, gamla, plant, पौधे, રોપા, છોડ
+
+# ---- more to wear and carry
+shirt: kameez, shart, शर्ट, શર્ટ
+jeans: pant, pants, trouser, trousers, पैंट, जींस, પેન્ટ
+suit: salwar suit, salwar kameez, dress material, सूट, સૂટ
+sweater: swetar, jacket, jaket, hoodie, स्वेटर, जैकेट, સ્વેટર
+bag: bags, basta, school bag, thaila, jhola, बैग, थैला, बस्ता, બેગ, થેલો
+watch: ghadi, wrist watch, घड़ी, ઘડિયાળ
+helmet: helmat, हेलमेट, હેલ્મેટ
+bangles: chudi, chudiyan, bangle, चूड़ी, चूड़ियां, બંગડી
+makeup: make up, lipstick, lakme, kajal, cosmetics, cosmetic, मेकअप, મેકઅપ
+perfume: deo, deodorant, scent, itra, attar, परफ्यूम, इत्र, અત્તર
+razor: shaving, blade, gillette, shaving cream, रेजर, રેઝર
+
+# ---- more for health and babies
+cough syrup: khansi, khasi, cough, sardi, jukam, zukam, cold cough, vicks, khansi ki dawai, खांसी, जुकाम, ખાંસી, શરદી
+antacid: acidity, eno, digene, pet dard, gas ki dawa, stomach pain, एसिडिटी, पेट दर्द, એસિડિટી, પેટમાં દુખાવો
+ors: electral, glucose, glucon d, ओआरएस, ઓઆરએસ
+sanitizer: sanitiser, hand sanitizer, hand wash, handwash, सैनिटाइजर, સેનિટાઈઝર
+thermometer: thermameter, थर्मामीटर, થર્મોમીટર
+bp machine: blood pressure, sugar machine, glucometer, बीपी मशीन, બીપી મશીન
+wheelchair: wheel chair, व्हीलचेयर, વ્હીલચેર
+baby food: cerelac, lactogen, baby milk, सेरेलैक
+health drink: horlicks, bournvita, boost, complan, हॉर्लिक्स, बोर्नविटा
+pet food: dog food, pedigree, cat food, कुत्ते का खाना
+
+# ---- papers, money, internet
+aadhaar: aadhar, adhar, aadhaar center, csc, csc center, emitra, e mitra, jan seva kendra, pan card, passport, आधार, आधार कार्ड, पैन कार्ड, जन सेवा केंद्र, આધાર, પાન કાર્ડ
+insurance: bima, lic, बीमा, વીમો
+loan: karz, udhar, finance, लोन, कर्ज, લોન
+accountant: ca, gst, income tax, itr, tax, जीएसटी, ટેક્સ
+wifi: wi fi, broadband, internet, jio fiber, वाईफाई, વાઈફાઈ
+sim card: sim, new sim, सिम, સિમ
+cctv: camera, cc camera, security camera, सीसीटीवी, कैमरा, કેમેરા
+printing: printing press, visiting card, flex, banner, shaadi card, wedding card, छपाई, પ્રિન્ટિંગ
+bus ticket: train ticket, ticket, tikat, travel agency, travels, flight, टिकट, ટિકિટ
+
+# ---- farm and building
+seeds: beej, bij, बीज, બિયારણ
+fertilizer: khad, khaad, urea, dap, fertiliser, खाद, यूरिया, ખાતર
+pesticide: keetnashak, dawai khet, कीटनाशक, જંતુનાશક
+cattle feed: chara, khal, bhusa, pashu aahar, चारा, भूसा, पशु आहार, ઘાસચારો, ખોળ
+tractor: tractor on rent, ट्रैक्टर, ટ્રેક્ટર
+water pump: motor, pump, submersible, pani motor, मोटर, पंप, મોટર, પંપ
+solar: solar panel, सोलर, સોલાર
+mason: raj mistri, rajmistri, building mistri, construction, thekedar, contractor, ठेकेदार, राजमिस्त्री, કડિયો, કોન્ટ્રાક્ટર
+labour: mazdoor, majdoor, labor, helper, मजदूर, મજૂર
+tiles: marble, granite, tile, टाइल्स, ટાઇલ્સ
+welding: welder, gate grill, lohar, वेल्डिंग, लोहार, વેલ્ડિંગ
+bricks: eent, eet, int, sand, balu, reti, bajri, ईंट, रेत, ઈંટ, રેતી

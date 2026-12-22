@@ -25,7 +25,7 @@ defmodule SosBharat.Cache do
 
   @doc "Returns the cached value for `key` or computes, stores and returns it."
   def fetch(key, ttl_ms, fun) do
-    if Application.get_env(:sos_bharat, :cache_enabled, true) do
+    if enabled?(key) do
       now = System.monotonic_time(:millisecond)
 
       case :ets.lookup(@table, key) do
@@ -42,11 +42,19 @@ defmodule SosBharat.Cache do
     end
   end
 
+  # `cache_enabled` is true, false, or the list of keys to cache (the benchmark keeps the word list).
+  defp enabled?(key) do
+    case Application.get_env(:sos_bharat, :cache_enabled, true) do
+      keys when is_list(keys) -> key in keys
+      on? -> on?
+    end
+  end
+
   @doc "`{:ok, value}` or `:miss` (always `:miss` when the cache is disabled)."
   def get(key) do
     now = System.monotonic_time(:millisecond)
 
-    with true <- Application.get_env(:sos_bharat, :cache_enabled, true),
+    with true <- enabled?(key),
          [{^key, value, expires}] when expires > now <- :ets.lookup(@table, key) do
       {:ok, value}
     else
@@ -56,7 +64,7 @@ defmodule SosBharat.Cache do
 
   @doc "Stores many `{key, value}` pairs with one TTL (no-op when the cache is disabled)."
   def put_many(pairs, ttl_ms) do
-    if Application.get_env(:sos_bharat, :cache_enabled, true) do
+    if Application.get_env(:sos_bharat, :cache_enabled, true) == true do
       expires = System.monotonic_time(:millisecond) + ttl_ms
       :ets.insert(@table, Enum.map(pairs, fn {k, v} -> {k, v, expires} end))
     end

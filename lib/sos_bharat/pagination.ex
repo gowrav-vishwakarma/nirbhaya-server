@@ -30,6 +30,14 @@ defmodule SosBharat.Pagination do
 
   def decode(_), do: {:error, :bad_cursor}
 
+  @doc "A time read from a cursor."
+  def cursor_time(text) do
+    case DateTime.from_iso8601(text) do
+      {:ok, at, _} -> {:ok, at}
+      _ -> {:error, :bad_cursor}
+    end
+  end
+
   @doc """
   Simple id-descending pagination over an Ecto query. Fetches `limit + 1` rows to know
   whether there is a next page.

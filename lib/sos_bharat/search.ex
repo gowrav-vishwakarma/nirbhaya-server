@@ -1,25 +1,30 @@
 defmodule SosBharat.Search do
   @moduledoc """
-  Nearby search over catalog items, shops and business/offer posts (docs/api.md §7).
+  Nearby search over catalog items, shops and community posts (docs/api.md §7).
+
+  `Search.Query` turns the typed text into words, each with its synonyms. Every word is matched
+  on its own: full text, or trigram similarity on the title/name for misspelt titles. Results
+  that match the most words win, so one odd word never empties the page. One SQL statement ranks
+  all three types:
+
+      score = (text rank + similarity to what was typed) × distance_factor × availability
 
   Geo first, then text: shops within the radius come from the partial GiST index on active
-  shops; items are searched only in those shops (`shop_id = ANY(...)`, btree + GIN). Matching is
-  full text (`simple` config, prefix on words of 3+ characters, synonym variants) or, for
-  queries of 4+ characters, trigram word similarity on the normalised title/name (typos). One SQL statement ranks all three types:
-
-      score = text_rank × distance_factor × availability
-
-  ordered by score desc, then distance, type and id. The cursor is keyset on those four values.
-  Rows are then loaded with one query per type.
+  shops; items are searched only in those shops (`shop_id = ANY(...)`, btree + GIN). When the
+  app names no radius and 5 km has no full match, 25 km is searched. The cursor is keyset on
+  (score, distance, type, id) and carries the radius. Rows are loaded with one query per type.
   """
   import Ecto.Query
 
   alias SosBharat.{Clock, Commerce, Pagination, Repo}
   alias SosBharat.Commerce.{CatalogItem, Shop}
   alias SosBharat.Community.Post
-  alias SosBharat.Search.Synonyms
+  alias SosBharat.Search.{Query, Synonyms}
 
   @types ~w(item shop post)
+  @post_kinds ~w(business offer job help classified post request event)
+  @near_m 5_000
+  @far_m 25_000
   @rank_type %{1 => "item", 2 => "shop", 3 => "post"}
 
   # Step 1: active shops within the radius (partial GiST), with distance and open-now.
@@ -33,63 +38,80 @@ defmodule SosBharat.Search do
     AND ($4::text IS NULL OR s.category = $4::text)
   """
 
-  # Step 2: items of those shops ($19 is the id array, so the planner knows its size), the
-  # shops themselves, and business/offer posts; ranked and cut with the keyset cursor.
+  # Step 2: items of those shops ($22 is the id array, so the planner knows its size), the
+  # shops themselves, and posts; ranked and cut with the keyset cursor. $4/$5 hold one entry per
+  # word: its tsquery and its text for trigram matching (or NULL). `best` keeps the results that
+  # match as many words as the best one does.
   @search_sql """
   WITH nsf AS MATERIALIZED (
-    SELECT * FROM unnest($19::bigint[], $20::float8[], $21::boolean[]) AS u(id, d, open_now)
+    SELECT * FROM unnest($22::bigint[], $23::float8[], $24::boolean[]) AS u(id, d, open_now)
+  ),
+  tok AS MATERIALIZED (
+    SELECT to_tsquery('simple', t.q) AS q, t.w, t.k
+    FROM unnest($4::text[], $5::text[]) WITH ORDINALITY AS t(q, w, k)
   ),
   -- `shop_id = ANY(array)` lets the planner AND the btree on shop_id with one GIN index per
   -- branch (full text, trigram); an OR of both in one scan would not.
-  item_hits AS MATERIALIZED (
-    SELECT i.id, i.shop_id, i.in_stock,
-      ts_rank(i.search, to_tsquery('simple', $4)) + word_similarity($5, i.title_norm) AS tr
-    FROM catalog_items i
-    WHERE $13::boolean AND i.status = 'active'
-      AND i.shop_id = ANY($19::bigint[])
-      AND i.search @@ to_tsquery('simple', $4)
+  item_tok AS (
+    SELECT i.id, tok.k, ts_rank(i.search, tok.q) AS r
+    FROM tok JOIN catalog_items i ON i.search @@ tok.q
+    WHERE $13::boolean AND i.status = 'active' AND i.shop_id = ANY($22::bigint[])
       AND (NOT $16::boolean OR i.in_stock)
-    UNION
-    SELECT i.id, i.shop_id, i.in_stock,
-      ts_rank(i.search, to_tsquery('simple', $4)) + word_similarity($5, i.title_norm)
-    FROM catalog_items i
-    WHERE $13::boolean AND char_length($5) >= 4 AND i.status = 'active'
-      AND i.shop_id = ANY($19::bigint[])
-      AND $5 <% i.title_norm
+    UNION ALL
+    SELECT i.id, tok.k, 0.5 * word_similarity(tok.w, i.title_norm)
+    FROM tok JOIN catalog_items i ON tok.w <% i.title_norm
+    WHERE $13::boolean AND i.status = 'active' AND i.shop_id = ANY($22::bigint[])
       AND (NOT $16::boolean OR i.in_stock)
   ),
-  hits AS (
-    SELECT 1 AS t, ih.id, ih.shop_id AS shop_id, nsf.d, nsf.open_now,
-      ih.tr * sb_distance_factor(nsf.d)
-        * CASE WHEN NOT ih.in_stock THEN 0.5 WHEN nsf.open_now THEN 1.2 ELSE 1.0 END AS raw
-    FROM item_hits ih JOIN nsf ON nsf.id = ih.shop_id
-    UNION ALL
-    SELECT 2, nsf.id, nsf.id, nsf.d, nsf.open_now,
-      (ts_rank(s.search, to_tsquery('simple', $4)) + word_similarity($5, s.name_norm))
-        * sb_distance_factor(nsf.d)
-        * CASE WHEN nsf.open_now THEN 1.2 ELSE 1.0 END
-    FROM shops s JOIN nsf ON nsf.id = s.id
-    WHERE $14::boolean AND s.id = ANY($19::bigint[])
-      AND (s.search @@ to_tsquery('simple', $4) OR (char_length($5) >= 4 AND $5 <% s.name_norm))
-    UNION ALL
-    SELECT 3, p.id, p.shop_id,
-      ST_Distance(p.geo, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography), NULL,
-      ts_rank(p.search, to_tsquery('simple', $4))
-        * sb_distance_factor(ST_Distance(p.geo, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography))
-    FROM posts p
+  item_hits AS MATERIALIZED (
+    SELECT id, count(DISTINCT k) AS m, sum(r) AS tr FROM item_tok GROUP BY id
+  ),
+  shop_hits AS (
+    SELECT s.id, s.name_norm, count(*) AS m,
+      sum(ts_rank(s.search, tok.q) + coalesce(0.5 * word_similarity(tok.w, s.name_norm), 0)) AS tr
+    FROM shops s JOIN tok ON s.search @@ tok.q OR tok.w <% s.name_norm
+    WHERE $14::boolean AND s.id = ANY($22::bigint[])
+    GROUP BY s.id
+  ),
+  post_hits AS (
+    SELECT p.id, count(*) AS m, sum(ts_rank(p.search, tok.q)) AS tr
+    FROM tok JOIN posts p ON p.search @@ tok.q
     WHERE $15::boolean AND NOT $7::boolean AND NOT $8::boolean AND NOT $16::boolean
-      AND p.status = 'active' AND p.kind IN ('business', 'offer') AND p.show_location
+      AND p.status = 'active' AND p.kind IN ('business', 'offer', 'job', 'help', 'classified', 'post', 'request', 'event')
+      AND p.kind = ANY($21::text[]) AND p.show_location
       AND (p.expires_at IS NULL OR p.expires_at > $9)
       AND ST_DWithin(p.geo, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)
-      AND p.search @@ to_tsquery('simple', $4)
       AND ($6::text IS NULL OR p.business_category = $6::text)
+    GROUP BY p.id
   ),
+  hits AS (
+    SELECT 1 AS t, i.id, i.shop_id AS shop_id, nsf.d, nsf.open_now, ih.m,
+      (ih.tr + word_similarity($19, i.title_norm)
+        + CASE WHEN i.search @@ to_tsquery('simple', $20) THEN 0.3 ELSE 0 END)
+        * sb_distance_factor(nsf.d)
+        * CASE WHEN NOT i.in_stock THEN 0.5 WHEN nsf.open_now THEN 1.2 ELSE 1.0 END AS raw
+    FROM item_hits ih JOIN catalog_items i ON i.id = ih.id JOIN nsf ON nsf.id = i.shop_id
+    UNION ALL
+    SELECT 2, sh.id, sh.id, nsf.d, nsf.open_now, sh.m,
+      (sh.tr + word_similarity($19, sh.name_norm))
+        * sb_distance_factor(nsf.d)
+        * CASE WHEN nsf.open_now THEN 1.2 ELSE 1.0 END
+    FROM shop_hits sh JOIN nsf ON nsf.id = sh.id
+    UNION ALL
+    SELECT 3, p.id, p.shop_id, g.d, NULL, ph.m,
+      (ph.tr + word_similarity($19, sb_norm(coalesce(p.title, '')))) * sb_distance_factor(g.d)
+        -- Someone offering it comes before people talking about it.
+        * CASE WHEN p.kind IN ('post', 'request', 'event') THEN 0.5 ELSE 1.0 END
+    FROM post_hits ph JOIN posts p ON p.id = ph.id,
+      LATERAL (SELECT ST_Distance(p.geo, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) AS d) g
+  ),
+  best AS (SELECT max(m) AS m FROM hits),
   ranked AS (
-    SELECT t, id, shop_id, open_now, round(raw::numeric, 6)::float8 AS score,
+    SELECT t, id, shop_id, open_now, hits.m, round(raw::numeric, 6)::float8 AS score,
            round(d::numeric, 1)::float8 AS d
-    FROM hits
+    FROM hits JOIN best ON best.m = hits.m
   )
-  SELECT t, id, shop_id, score, d, open_now FROM ranked
+  SELECT t, id, shop_id, score, d, open_now, m FROM ranked
   WHERE $10::float8 IS NULL OR score < $10::float8
      OR (score = $10::float8 AND (d, t, id) > ($11::float8, $12::int, $17::bigint))
   ORDER BY score DESC, d ASC, t ASC, id ASC
@@ -100,25 +122,44 @@ defmodule SosBharat.Search do
   def search_sql, do: @search_sql
 
   @doc """
-  `GET /search/nearby`. Returns `{:ok, results, next_cursor}`; each result is
-  `%{type, distance_m, score}` plus `item`/`shop`/`card` or `post`.
+  `GET /search/nearby`. Returns `{:ok, results, next_cursor, matched}`; each result is
+  `%{type, distance_m, score}` plus `item`/`shop`/`card` or `post`. `matched` is `"all"` when the
+  results have every word of the search, else `"some"`. Pass the `viewer` when known: minors
+  don't see jobs.
   """
-  def nearby(params) do
-    with {:ok, args, limit, now, point} <- nearby_args(params) do
-      %{rows: rows} = Repo.query!(@search_sql, args ++ shop_arrays(args, params))
+  def nearby(params, viewer \\ nil) do
+    with {:ok, args, limit, now, point} <- nearby_args(params, viewer) do
+      wanted = length(Enum.at(args, 3))
+      full? = fn rows -> match?([[_, _, _, _, _, _, m] | _] when m >= wanted, rows) end
+      rows = run(args, params)
 
-      {:ok, rows, next} =
-        Pagination.page(rows, limit, fn [t, id, _shop, score, d, _open] -> [score, d, t, id] end)
+      {rows, radius} =
+        if not full?.(rows) and widen?(params),
+          do: {run(List.replace_at(args, 2, @far_m * 1.0), params), @far_m},
+          else: {rows, round(Enum.at(args, 2))}
 
-      {:ok, hydrate(rows, point, now), next}
+      {:ok, rows_page, next} =
+        Pagination.page(rows, limit, fn [t, id, _shop, score, d, _open, _m] ->
+          [score, d, t, id, radius]
+        end)
+
+      {:ok, hydrate(rows_page, point, now), next, if(full?.(rows), do: "all", else: "some")}
     end
   end
+
+  defp run(args, params), do: Repo.query!(@search_sql, args ++ shop_arrays(args, params)).rows
+
+  # Only the first page may look further away; later pages keep the radius in the cursor.
+  defp widen?(params), do: params["radius_m"] in [nil, ""] and params["cursor"] in [nil, ""]
 
   @doc false
   def shops_sql, do: @shops_sql
 
   @doc "Step 1: `[ids, distances, open_now]` of the shops that pass the shop filters."
-  def shop_arrays([lng, lat, radius, _tsq, _qn, category, open?, delivers?, now | rest], _params) do
+  def shop_arrays(
+        [lng, lat, radius, _words, _fuzzy, category, open?, delivers?, now | rest],
+        _params
+      ) do
     [items?, shops? | _] = Enum.drop(rest, 3)
 
     rows =
@@ -139,23 +180,24 @@ defmodule SosBharat.Search do
   end
 
   @doc false
-  def nearby_args(params) do
+  def nearby_args(params, viewer \\ nil) do
     with {:ok, point} <- point(params),
          {:ok, qn} <- query(params["q"], 2),
          {:ok, types} <- types(params["types"]),
          {:ok, cursor} <- Pagination.decode(params["cursor"]),
-         {:ok, {cs, cd, ct, cid}} <- cursor(cursor) do
+         {:ok, {cs, cd, ct, cid, page_radius}} <- cursor(cursor) do
       %Geo.Point{coordinates: {lng, lat}} = point
       limit = min(Pagination.limit(params), 30)
-      radius = clamp(int(params["radius_m"], 5000), 100, 25_000)
+      radius = page_radius || clamp(int(params["radius_m"], @near_m), 100, @far_m)
       now = Clock.now()
+      query = Query.parse(qn)
 
       args = [
         lng,
         lat,
         radius * 1.0,
-        tsquery(qn),
-        qn,
+        Enum.map(query.words, &elem(&1, 0)),
+        Enum.map(query.words, &elem(&1, 1)),
         blank(params["category"]),
         truthy?(params["open_now"]),
         truthy?(params["delivers_to_me"]),
@@ -168,7 +210,10 @@ defmodule SosBharat.Search do
         "post" in types,
         truthy?(params["in_stock"]),
         cid,
-        limit + 1
+        limit + 1,
+        query.text,
+        query.extra || "",
+        SosBharat.Community.kinds_for(@post_kinds, viewer)
       ]
 
       {:ok, args, limit, now, point}
@@ -177,24 +222,32 @@ defmodule SosBharat.Search do
 
   @suggest_sql """
   WITH ns AS MATERIALIZED (
-    SELECT s.id, s.name, s.name_norm FROM shops s
+    SELECT s.id, s.name, s.name_norm, s.search FROM shops s
     WHERE s.status = 'active'
       AND ST_DWithin(s.geo, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, 10000)
   ),
   hits AS (
     SELECT * FROM (
-      SELECT DISTINCT ON (i.title_norm) i.title AS text, 'item' AS type,
-             starts_with(i.title_norm, $3) AS starts, word_similarity($3, i.title_norm) AS sim
-      FROM catalog_items i
-      WHERE i.shop_id = ANY(ARRAY(SELECT id FROM ns)) AND i.status = 'active'
-        AND (i.title_norm LIKE $4 OR i.title_norm LIKE $5)
-      ORDER BY i.title_norm
+      SELECT DISTINCT ON (c.title_norm) c.title AS text, 'item' AS type,
+             starts_with(c.title_norm, $3) AS starts, word_similarity($3, c.title_norm) AS sim
+      FROM (
+        SELECT i.title, i.title_norm FROM catalog_items i
+        WHERE i.shop_id = ANY(ARRAY(SELECT id FROM ns)) AND i.status = 'active'
+          AND (i.title_norm LIKE $4 OR i.title_norm LIKE $5)
+        UNION ALL
+        -- Its own branch, so the full text index is used.
+        SELECT i.title, i.title_norm FROM catalog_items i
+        WHERE i.shop_id = ANY(ARRAY(SELECT id FROM ns)) AND i.status = 'active'
+          AND i.search @@ to_tsquery('simple', $6)
+      ) c
+      ORDER BY c.title_norm
     ) x
     UNION ALL
     SELECT * FROM (
       SELECT DISTINCT ON (ns.name_norm) ns.name, 'shop', starts_with(ns.name_norm, $3),
              word_similarity($3, ns.name_norm)
       FROM ns WHERE ns.name_norm LIKE $4 OR ns.name_norm LIKE $5
+         OR ns.search @@ to_tsquery('simple', $6)
       ORDER BY ns.name_norm
     ) y
   )
@@ -204,7 +257,10 @@ defmodule SosBharat.Search do
   @doc false
   def suggest_sql, do: @suggest_sql
 
-  @doc "`GET /search/suggest`: up to 8 item/shop names within 10 km that start with (a word of) `q`."
+  @doc """
+  `GET /search/suggest`: up to 8 item/shop names within 10 km for what is typed so far: a word that starts so,
+  or what the word means ("doo" -> doodh -> milk).
+  """
   def suggest(params) do
     with {:ok, %Geo.Point{coordinates: {lng, lat}}} <- point(params),
          {:ok, qn} <- query(params["q"], 1) do
@@ -214,7 +270,13 @@ defmodule SosBharat.Search do
   end
 
   @doc false
-  def suggest_args(lng, lat, qn), do: [lng, lat, qn, qn <> "%", "% " <> qn <> "%"]
+  def suggest_args(lng, lat, qn),
+    do: [lng, lat, qn, qn <> "%", "% " <> qn <> "%", suggest_tsquery(qn)]
+
+  # One letter means nothing yet.
+  defp suggest_tsquery(qn) do
+    if String.length(qn) < 2, do: "", else: qn |> Query.parse(prefix: true) |> Query.all()
+  end
 
   # ------------------------------------------------------------------ hydrate
 
@@ -230,7 +292,7 @@ defmodule SosBharat.Search do
 
     ctx = %{items: items, shops: shops, posts: posts, now: now}
 
-    Enum.flat_map(rows, fn [t, id, shop_id, score, d, open_now] ->
+    Enum.flat_map(rows, fn [t, id, shop_id, score, d, open_now, _m] ->
       row = %{id: id, shop_id: shop_id, d: d, open_now: open_now}
       base = %{type: @rank_type[t], score: score, distance_m: round(d)}
       result(@rank_type[t], base, row, ctx)
@@ -271,21 +333,8 @@ defmodule SosBharat.Search do
 
   # ------------------------------------------------------------------ params
 
-  @doc "The tsquery text for a normalised query: synonym variants OR'ed, words AND'ed."
-  def tsquery(qn) do
-    qn
-    |> Synonyms.variants()
-    |> Enum.map_join(" | ", fn variant ->
-      terms =
-        variant
-        |> String.split(" ", trim: true)
-        |> Enum.map_join(" & ", fn tok ->
-          if String.length(tok) >= 3, do: "'#{tok}':*", else: "'#{tok}'"
-        end)
-
-      "(" <> terms <> ")"
-    end)
-  end
+  @doc "One tsquery for a normalised query: every word needed, synonyms included."
+  defdelegate tsquery(qn), to: Query
 
   defp point(params) do
     case SosBharat.Geo.parse(params) do
@@ -325,10 +374,12 @@ defmodule SosBharat.Search do
   defp types(_),
     do: {:error, {:validation, %{types: ["must be a comma list of item, shop, post"]}}}
 
-  defp cursor(nil), do: {:ok, {nil, nil, nil, nil}}
+  defp cursor(nil), do: {:ok, {nil, nil, nil, nil, nil}}
 
-  defp cursor([s, d, t, id]) when is_number(s) and is_number(d) and t in 1..3 and is_integer(id),
-    do: {:ok, {s * 1.0, d * 1.0, t, id}}
+  defp cursor([s, d, t, id, radius])
+       when is_number(s) and is_number(d) and t in 1..3 and is_integer(id) and
+              radius in 100..@far_m,
+       do: {:ok, {s * 1.0, d * 1.0, t, id, radius}}
 
   defp cursor(_), do: {:error, :bad_cursor}
 

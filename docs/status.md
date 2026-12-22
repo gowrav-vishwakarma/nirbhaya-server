@@ -28,11 +28,14 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 | Emergency contacts: by SOS ID or phone, accept, decline, trust, primary, remove | ✅ `account.spec` | ✅ | Someone who accepted has no way in the app to step back later (the server allows it). Sharing the invite and scanning a QR code need a phone |
 | Profile, photo, language, SOS ID, volunteer places, nearby volunteers, delete and keep account, sign out | ✅ `account.spec` | ✅ | First sign-up of a new number (onboarding) not tested real |
 | Neighbourhood home, near-you strip | ❌ | ✅ | |
-| News | ❌ | ✅ | admin side ✅ real |
-| Search (posts, shops, products) | ❌ | ✅ | |
+| News: filters, categories, paging, languages, article, shared link | ✅ `news.spec` | ✅ | admin side ✅ real. The phone's share sheet and the live RSS import not tested real |
+| Search (products, shops, posts), typeahead, recent | ✅ `search.spec` | ✅ `search_real_life_test.exs`: 286 real-life queries | Words come from `priv/search_words.txt` + Admin > Search synonyms. No log of searches that found nothing yet. English and Hinglish are strongest; Hindi and Gujarati words outside the list match only if they sound like the title |
 | Community moderators (hold, mute, remove comment) | ❌ | ✅ | |
 | Alerts list, unread count | partly (SOS) | ✅ | |
 | Languages (English, Hindi, Gujarati) | ❌ | ✅ goldens | |
+
+**Open test puzzle:** on 2026-12-22 one of 271 server tests failed once on a very busy computer, then 16 full runs
+passed. Its name was not captured. If it happens again, save the output.
 
 ## Admin
 
@@ -54,9 +57,11 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 3. ~~Shops and orders real test~~ done 2026-12-22; owner screens added to the device sweep.
 4. ~~Check-in and safe trip real test~~ done 2026-12-22; added to the device sweep.
 5. ~~Contacts, profile, places, volunteering real test~~ done 2026-12-22; sheets and dialogs added to the device sweep.
-6. **News, search, moderation, alerts** real test.
+6. **News, search, moderation, alerts** real test. News and search done 2026-12-22 (search rebuilt for how people
+   really type). Left: community moderators, alerts list, neighbourhood home.
 7. **OpenAPI** file as the source of truth + contract tests (app's 20 skipped tests).
-8. **PWA**: install, offline shell, web push where the browser allows.
+8. **PWA**: install, offline shell, web push where the browser allows. The web host must serve the app's start page
+   for every address (shared links like `/news/12`), as `frontend-v3/e2e/web.mjs` does.
 9. **Release**: Android signing with the existing Play Store keystore (from
    `_private-backup-2026-12-21`), iOS build, real phones (push with app closed), store update.
 

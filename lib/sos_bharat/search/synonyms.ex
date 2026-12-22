@@ -1,112 +1,126 @@
 defmodule SosBharat.Search.Synonyms do
   @moduledoc """
-  Search synonyms (docs/api.md §7.2): `term -> canonical`. All terms that share a canonical form
-  one group, and a query that contains any term of a group is also run with every other term
-  of that group (and the canonical). Terms are stored normalised (`normalize/1`, the same rules
-  as the SQL `sb_norm`). The table is small and cached; admin writes clear the cache.
+  Words that mean the same in a search (docs/api.md §7.2): `term -> canonical`. Terms that share
+  a canonical form one group. The starting list is `priv/search_words.txt`; the table
+  `search_synonyms` is what the server reads, and admins can add to it. Cached; admin writes
+  clear the cache.
   """
   import Ecto.Query
 
   alias SosBharat.{Cache, Repo}
-  alias SosBharat.Search.Synonym
+  alias SosBharat.Search.{Query, Synonym, Words}
 
   @cache_key :search_synonyms
-  @max_variants 16
 
-  # {canonical, [terms]}: English canonical, Hinglish, Hindi (Devanagari), Gujarati.
-  @groups [
-    {"atta",
-     [
-       "aata",
-       "flour",
-       "wheat flour",
-       "gehun ka atta",
-       "gehu atta",
-       "आटा",
-       "गेहूं का आटा",
-       "આટો",
-       "લોટ",
-       "ઘઉંનો લોટ"
-     ]},
-    {"milk", ["doodh", "dudh", "दूध", "દૂધ"]},
-    {"medicine", ["dawai", "dawa", "davai", "tablet", "दवा", "दवाई", "દવા"]},
-    {"pharmacy", ["chemist", "medical store", "medical", "केमिस्ट", "મેડિકલ"]},
-    {"rice", ["chawal", "chaval", "चावल", "ચોખા"]},
-    {"vegetables", ["sabzi", "sabji", "subzi", "सब्ज़ी", "सब्जी", "શાક", "શાકભાજી"]},
-    {"fruits", ["phal", "fal", "फल", "ફળ"]},
-    {"shoes", ["joote", "joota", "जूते", "जूता", "બૂટ", "footwear"]},
-    {"slippers", ["chappal", "चप्पल", "ચંપલ"]},
-    {"dal", ["daal", "lentils", "pulses", "दाल", "દાળ"]},
-    {"oil", ["tel", "तेल", "તેલ", "cooking oil"]},
-    {"sugar", ["cheeni", "chini", "shakkar", "चीनी", "शक्कर", "ખાંડ"]},
-    {"salt", ["namak", "नमक", "મીઠું"]},
-    {"eggs", ["egg", "anda", "ande", "अंडा", "अंडे", "ઈંડા"]},
-    {"bread", ["pav", "double roti", "ब्रेड", "પાઉં"]},
-    {"ghee", ["घी", "ઘી"]},
-    {"curd", ["dahi", "yogurt", "दही", "દહીં"]},
-    {"paneer", ["cottage cheese", "पनीर", "પનીર"]},
-    {"soap", ["sabun", "साबुन", "સાબુ"]},
-    {"spices", ["masala", "मसाला", "મસાલા"]},
-    {"tea", ["chai", "chaha", "चाय", "ચા"]},
-    {"grocery", ["kirana", "kirana store", "किराना", "કરિયાણું"]},
-    {"clothes", ["kapde", "kapda", "कपड़े", "કપડાં"]},
-    {"water", ["pani", "paani", "पानी", "પાણી"]},
-    {"onion", ["pyaz", "pyaaz", "kanda", "प्याज", "ડુંગળી"]},
-    {"potato", ["aloo", "alu", "बटाटा", "आलू", "બટાકા"]},
-    {"tomato", ["tamatar", "टमाटर", "ટામેટા"]},
-    {"electrician", ["bijli wala", "बिजली", "इलेक्ट्रीशियन", "ઇલેક્ટ્રિશિયન"]},
-    {"plumber", ["nal wala", "प्लंबर", "પ્લમ્બર"]},
-    {"ac repair", ["ac service", "ac mechanic", "एसी रिपेयर"]},
-    {"tailor", ["darzi", "darji", "दर्जी", "દરજી"]},
-    {"stationery", ["copy", "notebook", "kitab", "किताब", "કોપી"]}
-  ]
+  @external_resource Path.expand("../../../priv/search_words.txt", __DIR__)
+  @groups @external_resource
+          |> File.read!()
+          |> String.split("\n", trim: true)
+          |> Enum.reject(&String.starts_with?(&1, "#"))
+          |> Enum.map(fn line ->
+            [canonical, terms] = String.split(line, ":", parts: 2)
+            {String.trim(canonical), terms |> String.split(",") |> Enum.map(&String.trim/1)}
+          end)
 
-  @doc "The default pairs `{term, canonical}` (migration and seeds insert them)."
+  @doc "The starting `{term, canonical}` pairs, normalised (migrations and seeds insert them)."
   def defaults do
     for {canonical, terms} <- @groups, term <- [canonical | terms], uniq: true do
       {normalize(term), normalize(canonical)}
     end
   end
 
-  @doc "Lowercase, punctuation and spaces collapsed to one space (same as SQL `sb_norm`)."
-  def normalize(nil), do: ""
+  @doc "Adds the starting list; a listed term moves to its listed group, admins' own words stay."
+  def insert_defaults(repo \\ Repo) do
+    now = DateTime.utc_now()
 
-  def normalize(text) when is_binary(text) do
-    text
-    |> String.downcase()
-    |> String.replace(~r/[\p{P}\p{S}\s]+/u, " ")
-    |> String.trim()
+    rows =
+      for {term, canonical} <- defaults(),
+          do: %{term: term, canonical: canonical, inserted_at: now, updated_at: now}
+
+    repo.insert_all("search_synonyms", rows,
+      on_conflict: {:replace, [:canonical, :updated_at]},
+      conflict_target: [:term]
+    )
   end
 
-  @doc """
-  Query variants: the normalised query plus one variant per synonym of each group term it
-  contains (whole words). At most #{@max_variants}.
-  """
-  def variants(qn) do
-    padded = " " <> qn <> " "
+  defdelegate normalize(text), to: Words
 
-    alternatives =
-      for {term, group} <- table(),
-          String.contains?(padded, " " <> term <> " "),
-          alt <- group,
-          alt != term do
-        String.replace(padded, " " <> term <> " ", " " <> alt <> " ") |> String.trim()
-      end
+  # ------------------------------------------------------------------ lookup
 
-    Enum.take(Enum.uniq([qn | alternatives]), @max_variants)
-  end
-
-  # [{term, [all terms of its group, canonical included]}]
-  defp table do
+  @doc "The word list prepared for lookups: by sound, and by sound without the final vowel."
+  def index do
     Cache.fetch(@cache_key, :timer.minutes(10), fn ->
       rows = Repo.all(from s in Synonym, select: {s.term, s.canonical})
-      groups = Enum.group_by(rows, &elem(&1, 1), &elem(&1, 0))
 
-      Enum.map(rows, fn {term, canonical} ->
-        {term, Enum.uniq([canonical | Map.get(groups, canonical, [])])}
-      end)
+      groups =
+        rows
+        |> Enum.group_by(&elem(&1, 1), &elem(&1, 0))
+        |> Map.new(fn {canonical, terms} -> {canonical, Enum.uniq([canonical | terms])} end)
+
+      keyed = for {term, canonical} <- rows, do: {key(term), canonical}
+
+      %{
+        groups: groups,
+        exact: Map.new(rows),
+        sound: Enum.group_by(keyed, &elem(&1, 0), &elem(&1, 1)),
+        stem:
+          for({key, canonical} <- keyed, stem = Words.stem(key), do: {stem, canonical})
+          |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+      }
     end)
   end
+
+  defp key(text), do: text |> Query.key_words() |> Enum.join(" ") |> Words.sound()
+
+  @doc "`{:known, terms}` when the text is a listed term, as written or by its sound."
+  def known(text, index) do
+    key = key(text)
+
+    found =
+      case index.exact do
+        %{^text => canonical} -> [canonical]
+        _ -> index.sound[key] || index.stem[Words.stem(key) || key] || without_ending(text, index)
+      end
+
+    if found, do: {:known, terms(found, index)}
+  end
+
+  # Gujarati joins "of" and "in" to the word: દવાની, ઘઉંનો.
+  defp without_ending(text, index) do
+    short = String.replace(text, ~r/(ની|નો|ના|નું|નાં|માં)$/u, "")
+    if short != text and short != "", do: index.sound[key(short)]
+  end
+
+  @doc "`{:new, terms}` when the text is a listed term with a typing mistake."
+  def similar(text, index) do
+    key = key(text)
+
+    case for {k, canonicals} <- index.sound, Words.close?(key, k), c <- canonicals, do: c do
+      [] -> nil
+      found -> {:new, terms(found, index)}
+    end
+  end
+
+  @doc "The terms of every group with a term that starts like `text` (typeahead)."
+  def starting(text, index) do
+    key = key(text)
+
+    if String.length(key) >= 2 do
+      # The nearest to being fully typed first; a few are enough for eight suggestions.
+      index.sound
+      |> Enum.filter(fn {k, _} -> String.starts_with?(k, key) end)
+      |> Enum.sort_by(fn {k, _} -> {String.length(k), k} end)
+      |> Enum.flat_map(&elem(&1, 1))
+      |> Enum.uniq()
+      |> Enum.take(4)
+      |> terms(index)
+    else
+      []
+    end
+  end
+
+  defp terms(canonicals, index),
+    do: canonicals |> Enum.uniq() |> Enum.flat_map(&index.groups[&1]) |> Enum.uniq()
 
   # ------------------------------------------------------------------ admin CRUD
 

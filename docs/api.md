@@ -928,27 +928,34 @@ Answers "where is the nearest atta / school shoes / AC repair?" with one search 
 
 ### 7.1 Endpoint
 `GET /search/nearby?q&lat&lng&radius_m&types&category&open_now&delivers_to_me&cursor&limit` (public; a token is optional and adds `delivers_here` for the caller's address)
-- `q` is required, 2–80 chars. `radius_m` defaults to 5000 (max 25000). `types` is a subset of `item,shop,post` (default all). `limit` ≤ 30.
-- Response: `{data: [result], next_cursor}`. Each result is one of:
+- `q` is required, 2–80 chars. `radius_m` defaults to 5000 (max 25000); when it is not sent and 5 km has no full match, 25 km is searched. `types` is a subset of `item,shop,post` (default all). `limit` ≤ 30.
+- Response: `{data: [result], next_cursor, matched}`. `matched` is `all`, or `some` when no result has every word (the app says so). Each result is one of:
   - `{type:"item", item:{id,title,unit_label,price_paise,mrp_paise,image_url,in_stock}, shop:{id,slug,name,is_open_now,delivers_here}, distance_m, score}`
   - `{type:"shop", shop:{…shop card…}, distance_m, score}`
-  - `{type:"post", post:{…post card, business/offer kinds only…}, distance_m, score}`
+  - `{type:"post", post:{…post card; every kind except testimonial, alert and issue; no jobs for minors…}, distance_m, score}`
 - Ranking: `score = text_rank × distance_factor × availability`, ordered by score then distance.
   - text_rank combines the ts_rank of the FTS match with trigram similarity.
   - distance_factor uses the same curve as the feed.
   - availability: in_stock and open_now ×1.2, out of stock ×0.5.
-- The cursor is keyset on (score, id). No OFFSET.
+- The cursor is keyset on (score, distance, type, id) and carries the radius. No OFFSET.
 - `GET /search/suggest?q&lat&lng` (public): up to 8 completions from item/shop names within 10 km, for typeahead. Answers in under 50 ms.
 
-### 7.2 Matching (handles typos, Hinglish and Hindi/Gujarati script)
-- `catalog_items.search` and `shops.search` are stored generated `tsvector` columns (`simple` config, so no stemming
-  surprises across languages), weighted: title/name A, section/category B, description C.
-- `pg_trgm` (in contrib; enable it with `CREATE EXTENSION`) on the normalised title/name for typos ("aata" → "atta") and partial words.
-- **Synonyms table** `search_synonyms(term, canonical)`, editable in admin (`/admin/search-synonyms`, permission `config.write`).
-  - Seeded with common pairs: atta/आटा/આટો/flour/gehun ka atta, doodh/दूध/milk, dawai/medicine/दवा, chawal/rice/चावल,
-    sabzi/vegetables, joote/shoes, etc.
-  - The query is expanded with its synonyms before matching.
-- Results are restricted to active shops and active items. Hidden or blocked content never appears.
+### 7.2 Matching (how people in India really type)
+`Search.Query` reads the typed text; `test/.../search_real_life_test.exs` holds the queries that must work. When a
+real search disappoints, add it there first.
+1. **Normalise** (`Search.Words.normalize/1` = SQL `sb_norm`): lowercase, one spelling per Hindi/Gujarati letter, Latin
+   digits, "5kg" → "5 kg", "Lay's" → "lays".
+2. **Known words and phrases**: the longest run of words in the word list, as written, then by sound (doodh/dudh,
+   kela/kele, दूध/dudh), then with a typing mistake (1 from 5 letters, 2 from 9).
+3. **Filler is dropped**: chahiye, near me, ki dukan, price, wala…
+4. **Quantities** ("5 kg", "500 ml") lift matching products but never exclude others.
+5. Each remaining word matches on its own: full text (typed words match the start of a word, synonyms whole words), or
+   trigram similarity for misspelt titles. Results matching the most words win, so one odd word never empties the page.
+- **Word list**: `priv/search_words.txt` (about 1,900 terms) fills `search_synonyms(term, canonical)`, which the server
+  reads and admins edit (`/admin/search-synonyms`, permission `config.write`).
+- The community feed's `q` and the shops list's `q` read words the same way, but need every word.
+- `catalog_items.search`, `shops.search` and `posts.search` are weighted `simple` tsvectors over `sb_norm` text.
+- Only active shops, items and posts appear.
 
 ### 7.3 Performance rules (apply to the whole backend, not just search)
 - **Geo first, then text.** Every nearby query filters with `ST_DWithin(geo, point, radius)` on a GiST-indexed

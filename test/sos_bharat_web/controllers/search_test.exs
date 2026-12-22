@@ -108,13 +108,18 @@ defmodule SosBharatWeb.SearchTest do
 
     post_row(owner, 0.001, %{kind: "business", title: "Kirana sale today"})
     post_row(owner, 0.001, %{kind: "post", title: "Kirana gossip"})
+    post_row(owner, 0.001, %{kind: "testimonial", title: "Kirana thanks"})
 
     body = search(conn, "kirana")
     # "kirana" is a synonym of "grocery", the category of both shops.
     types = body["data"] |> Enum.map(& &1["type"]) |> Enum.sort()
-    assert types == ~w(item post shop shop)
+    assert types == ~w(item post post shop shop)
     assert "Kirana sale today" in titles(body)
-    refute "Kirana gossip" in titles(body)
+    refute "Kirana thanks" in titles(body)
+
+    # Ordinary posts are found too, after the ones that offer something.
+    posts = for %{"type" => "post", "post" => p} <- body["data"], do: p["title"]
+    assert posts == ["Kirana sale today", "Kirana gossip"]
 
     shop = Enum.find(body["data"], &(&1["type"] == "shop"))["shop"]
     assert shop["name"] == "Sharma Kirana"
@@ -213,27 +218,27 @@ defmodule SosBharatWeb.SearchTest do
 
   describe "admin synonyms" do
     test "CRUD under config.write, audited, used by search", %{conn: conn, near: near} do
-      item(near, "Organic Jaggery 1kg")
-      assert search(conn, "gud")["data"] == []
+      item(near, "Organic Quinoa 1kg")
+      assert search(conn, "kinuva")["data"] == []
 
       ca = admin_auth(conn, admin(["config.write"]))
 
       s =
         ca
-        |> post(~p"/api/v1/admin/search-synonyms", %{term: " Gud ", canonical: "Jaggery"})
+        |> post(~p"/api/v1/admin/search-synonyms", %{term: " Kinuva ", canonical: "Quinoa"})
         |> json_response(201)
 
-      assert %{"term" => "gud", "canonical" => "jaggery"} = s
-      assert "Organic Jaggery 1kg" in titles(search(conn, "gud"))
+      assert %{"term" => "kinuva", "canonical" => "quinoa"} = s
+      assert "Organic Quinoa 1kg" in titles(search(conn, "kinuva"))
 
       ca
-      |> post(~p"/api/v1/admin/search-synonyms", %{term: "gud", canonical: "x"})
+      |> post(~p"/api/v1/admin/search-synonyms", %{term: "kinuva", canonical: "x"})
       |> problem(422)
 
       list =
-        ca |> get(~p"/api/v1/admin/search-synonyms", %{q: "jagg"}) |> json_response(200)
+        ca |> get(~p"/api/v1/admin/search-synonyms", %{q: "quin"}) |> json_response(200)
 
-      assert [%{"term" => "gud"}] = list["data"]
+      assert [%{"term" => "kinuva"}] = list["data"]
 
       ca
       |> patch(~p"/api/v1/admin/search-synonyms/#{s["id"]}", %{canonical: "sugar"})

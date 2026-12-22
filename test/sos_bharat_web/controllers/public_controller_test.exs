@@ -83,6 +83,9 @@ defmodule SosBharatWeb.PublicControllerTest do
     assert %{"id" => _} = conn |> get(~p"/api/v1/news/#{n.id}") |> json_response(200)
     assert conn |> get(~p"/api/v1/news/categories") |> json_response(200)
     conn |> get(~p"/api/v1/news", %{cursor: "garbage"}) |> problem(422)
+    # Readable, but its date is not a date.
+    broken = SosBharat.Pagination.encode(["yesterday", 1])
+    conn |> get(~p"/api/v1/news", %{cursor: broken}) |> problem(422, "bad_cursor")
   end
 
   test "rewards: leaderboard and suggestions (max 5)", %{conn: conn} do
