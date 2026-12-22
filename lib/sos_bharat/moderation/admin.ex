@@ -123,6 +123,8 @@ defmodule SosBharat.Moderation.Admin do
         "You can now moderate #{g.label}. Open Moderate in the app."
       )
 
+      Moderation.tell(u.id)
+
       get(g.id)
     end
   end
@@ -173,6 +175,7 @@ defmodule SosBharat.Moderation.Admin do
       g = g |> Ecto.Changeset.change(attrs) |> Repo.update!()
       audit(admin, "moderator." <> action, g, Map.put(meta, :reason, blank(params["reason"])))
       notify_change(g, action)
+      Moderation.tell(g.user_id)
       get(g.id)
     end
   end
@@ -322,7 +325,7 @@ defmodule SosBharat.Moderation.Admin do
              "state" => n.state,
              "district_code" => g.district_code
            }) do
-      Repo.transaction(fn ->
+      fn ->
         g =
           g
           |> Ecto.Changeset.change(
@@ -345,7 +348,9 @@ defmodule SosBharat.Moderation.Admin do
         )
 
         g
-      end)
+      end
+      |> Repo.transaction()
+      |> Moderation.tell(n.user_id)
     end
   end
 

@@ -20,8 +20,10 @@ pushed with the code.
 - **Done:** item 6, first part: news and search (`frontend-v3/e2e/news.spec.mjs`, `search.spec.mjs`). Search was
   rebuilt for how people type; add words in `backend-v3/priv/search_words.txt` and queries in
   `search_real_life_test.exs`. After pulling, run `bin/mix ecto.migrate` and `bin/e2e up`.
+- **Done:** item 6, second part: community moderators and the alerts list (`frontend-v3/e2e/moderation.spec.mjs`,
+  `alerts.spec.mjs`). New: `GET /sos-alerts/{id}`, `status=past`, realtime `account_update`. Run `bin/e2e up` after pulling.
 - **Rule:** a feature counts as tested only on the real API; tests on the fake server are an extra.
-- **Next:** the rest of item 6: community moderators, alerts list, neighbourhood home.
+- **Next:** the rest of item 6: neighbourhood home.
 - **Before switching computers:** run `git status` and `git log origin/v3..v3` in all three
   projects; anything shown is only on that computer until it is pushed.
 

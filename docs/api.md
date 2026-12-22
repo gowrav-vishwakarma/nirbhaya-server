@@ -180,7 +180,8 @@ All tables have `inserted_at`, `updated_at` (utc_datetime_usec) unless noted. `g
 | GET | `/sos-events/{id}/feedback-targets` | owner after resolve: responders to rate |
 | POST | `/sos-events/{id}/feedback` | `{items: [{receiver_id, rating, text?}]}` |
 | GET | `/me/sos-events` | my history, cursor |
-| GET | `/me/sos-alerts?status=open|all` | alerts I received (contact/volunteer) with event summary |
+| GET | `/me/sos-alerts?status=open|past|all` | alerts I received (contact/volunteer) with event summary. `open`: the SOS is active and I haven't declined; `past`: the rest |
+| GET | `/sos-alerts/{id}` | one alert of mine, with event summary |
 | POST | `/sos-alerts/{id}/seen` / `accept` / `decline` | accept → creates responder, returns media token + event |
 | PATCH | `/sos-alerts/{id}/responder` | `{status: en_route|arrived|done, lat?, lng?}` |
 | GET | `/me/sos-alerts/unread-count` | |
@@ -352,8 +353,8 @@ revoked), 403 `forbidden` (no such right, or acting on a lower rank's action is 
 | Method | Path | Right | Notes |
 |---|---|---|---|
 | GET | `/mod/me` | — | `{enabled, moderator, grant{id,rank,level,label,state,district_code,status,suspended_until,reason,rights,removed_rights}, rights, mute_max_hours, cap{limit,used,left}}` |
-| GET | `/mod/reports?cursor` | reports.review | Open, not escalated reports on posts in range (not the moderator's own) |
-| POST | `/mod/reports/{id}/resolve` | reports.review / posts.hold | `{action: dismiss|escalate|hold_post, reason?}`. Escalate keeps it open for staff (`escalated_at`); hold sets the post `pending_review`. |
+| GET | `/mod/reports?cursor` | reports.review | Open, not escalated reports on posts in range (not the moderator's own, nor posts already held or gone) |
+| POST | `/mod/reports/{id}/resolve` | reports.review / posts.hold | `{action: dismiss|escalate|hold_post, reason?}`. Escalate keeps it open for staff (`escalated_at`); hold sets the post `pending_review`; moderators whose range covers it can still open it. |
 | DELETE | `/mod/comments/{id}` | comments.remove | `{reason?}`; comment becomes `hidden` |
 | POST | `/mod/posts/{id}/hold` | posts.hold | `{reason?}`; post `pending_review` (staff review queue) |
 | POST | `/mod/users/{id}/mute` | users.mute | `{hours (1..rank mute_hours), reason?}`; a muted user can read but not post, comment or like (403 `muted`) |
@@ -1167,6 +1168,7 @@ shop's WhatsApp, or **"Chat on BizChat"** (a deep link to our separate BizChat a
   trip's contacts and the live location (countdown 0).
 - Oban: when `expected_arrival_at + 10 min` passes without arrival, or there's been no location for 10 min, the contacts get "Check on <name>"
   with the last location and one-tap **Call** and **Raise SOS for them**. The traveller is asked "Are you OK?" first, with a 2 min grace.
+- `account_update` `{}` on `user:<id>`: my posting was paused or allowed again, or my moderator grant changed; read `GET /me` and `GET /mod/me` again
 - `care_update` `{}` on `user:<id>`: my contact request was answered, someone changed what I may do for them or removed me, a suggestion arrived, or someone who notifies me checked in, missed it or changed
   their schedule, a trip shared with me started, was late, answered or ended, or my own trip asks "Are you OK?"; the app reloads.
 - Trips and their locations are deleted 7 days after ending, except when the trip became an SOS.

@@ -149,6 +149,7 @@ defmodule SosBharatWeb.Router do
 
     get "/me/sos-alerts", SosAlertController, :index
     get "/me/sos-alerts/unread-count", SosAlertController, :unread_count
+    get "/sos-alerts/:id", SosAlertController, :show
     post "/sos-alerts/:id/seen", SosAlertController, :seen
     post "/sos-alerts/:id/accept", SosAlertController, :accept
     post "/sos-alerts/:id/decline", SosAlertController, :decline

@@ -209,6 +209,13 @@ defmodule SosBharatWeb.SafetyControllerTest do
       assert %{"count" => 1} =
                cb |> get(~p"/api/v1/me/sos-alerts/unread-count") |> json_response(200)
 
+      # One alert by id, only for the person who got it.
+      assert %{"status" => "sent", "sos_event" => %{"id" => ^id}} =
+               cb |> get(~p"/api/v1/sos-alerts/#{alert["id"]}") |> json_response(200)
+
+      ca |> get(~p"/api/v1/sos-alerts/#{alert["id"]}") |> problem(404)
+      cb |> get(~p"/api/v1/sos-alerts/abc") |> problem(404)
+
       ca |> post(~p"/api/v1/sos-alerts/#{alert["id"]}/accept") |> problem(404)
       assert cb |> post(~p"/api/v1/sos-alerts/#{alert["id"]}/seen") |> json_response(200)
       accepted = cb |> post(~p"/api/v1/sos-alerts/#{alert["id"]}/accept") |> json_response(200)
@@ -225,6 +232,19 @@ defmodule SosBharatWeb.SafetyControllerTest do
       cb
       |> patch(~p"/api/v1/sos-alerts/#{alert["id"]}/responder", %{status: "flying"})
       |> problem(422)
+
+      # Open now; once the SOS ends it moves to the past ones.
+      ids = fn status ->
+        cb
+        |> get(~p"/api/v1/me/sos-alerts?#{[status: status]}")
+        |> json_response(200)
+        |> Map.fetch!("data")
+        |> Enum.map(& &1["id"])
+      end
+
+      assert {ids.("open"), ids.("past")} == {[alert["id"]], []}
+      assert ca |> post(~p"/api/v1/sos-events/#{id}/cancel") |> json_response(200)
+      assert {ids.("open"), ids.("past")} == {[], [alert["id"]]}
     end
   end
 end

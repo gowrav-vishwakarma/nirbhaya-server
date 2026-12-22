@@ -399,6 +399,9 @@ defmodule SosBharat.Community do
         not is_nil(viewer) and viewer.id == post.user_id and post.status != "deleted" ->
           {:ok, post}
 
+        SosBharat.Moderation.sees_held?(viewer, post) ->
+          {:ok, post}
+
         true ->
           {:error, :not_found}
       end

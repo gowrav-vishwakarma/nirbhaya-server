@@ -30,8 +30,8 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 | Neighbourhood home, near-you strip | ❌ | ✅ | |
 | News: filters, categories, paging, languages, article, shared link | ✅ `news.spec` | ✅ | admin side ✅ real. The phone's share sheet and the live RSS import not tested real |
 | Search (products, shops, posts), typeahead, recent | ✅ `search.spec` | ✅ `search_real_life_test.exs`: 286 real-life queries | Words come from `priv/search_words.txt` + Admin > Search synonyms. No log of searches that found nothing yet. English and Hinglish are strongest; Hindi and Gujarati words outside the list match only if they sound like the title |
-| Community moderators (hold, mute, remove comment) | ❌ | ✅ | |
-| Alerts list, unread count | partly (SOS) | ✅ | |
+| Community moderators (hold, mute, remove comment) | ✅ | ✅ | `moderation.spec.mjs`; not on the real server: automatic promotion, nominations, the daily limit |
+| Alerts list, unread count | ✅ | ✅ | `alerts.spec.mjs` |
 | Languages (English, Hindi, Gujarati) | ❌ | ✅ goldens | |
 
 **Open test puzzle:** on 2026-12-22 one of 271 server tests failed once on a very busy computer, then 16 full runs
@@ -58,7 +58,7 @@ passed. Its name was not captured. If it happens again, save the output.
 4. ~~Check-in and safe trip real test~~ done 2026-12-22; added to the device sweep.
 5. ~~Contacts, profile, places, volunteering real test~~ done 2026-12-22; sheets and dialogs added to the device sweep.
 6. **News, search, moderation, alerts** real test. News and search done 2026-12-22 (search rebuilt for how people
-   really type). Left: community moderators, alerts list, neighbourhood home.
+   really type), community moderators and alerts list too. Left: neighbourhood home.
 7. **OpenAPI** file as the source of truth + contract tests (app's 20 skipped tests).
 8. **PWA**: install, offline shell, web push where the browser allows. The web host must serve the app's start page
    for every address (shared links like `/news/12`), as `frontend-v3/e2e/web.mjs` does.

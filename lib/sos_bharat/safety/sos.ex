@@ -1127,6 +1127,13 @@ defmodule SosBharat.Safety.Sos do
       "all" ->
         q
 
+      "past" ->
+        where(
+          q,
+          [a, e],
+          a.status not in ["sent", "seen", "accepted"] or e.status != "active"
+        )
+
       _ ->
         where(q, [a, e], a.status in ["sent", "seen", "accepted"] and e.status == "active")
     end

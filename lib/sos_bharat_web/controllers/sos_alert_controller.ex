@@ -9,6 +9,11 @@ defmodule SosBharatWeb.SosAlertController do
 
   def unread_count(conn, _), do: json(conn, %{count: Sos.unread_count(me(conn))})
 
+  def show(conn, %{"id" => id}) do
+    with {:ok, a} <- fetch(conn, id),
+         do: json(conn, a |> SosBharat.Repo.preload(:sos_event) |> Views.alert())
+  end
+
   def seen(conn, %{"id" => id}) do
     with {:ok, a} <- fetch(conn, id), {:ok, a} <- Sos.mark_seen(a), do: json(conn, Views.alert(a))
   end

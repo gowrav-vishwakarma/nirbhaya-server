@@ -144,6 +144,70 @@ defmodule SosBharatWeb.ModerationTest do
                []
     end
 
+    test "a held post takes its other reports along; undo brings them back", ctx do
+      Repo.delete!(ctx.g)
+      grant(ctx.mod, "district_2")
+      p = post_row(ctx.author)
+      [r1, r2] = for u <- [ctx.pune, user()], do: report(p, u)
+
+      queue = fn ->
+        ctx.cm
+        |> get(~p"/api/v1/mod/reports")
+        |> json_response(200)
+        |> Map.fetch!("data")
+        |> Enum.map(& &1["id"])
+        |> Enum.sort()
+      end
+
+      assert queue.() == Enum.sort([r1.id, r2.id])
+
+      held =
+        ctx.cm
+        |> post(~p"/api/v1/mod/reports/#{r1.id}/resolve", %{action: "hold_post"})
+        |> json_response(200)
+
+      assert queue.() == []
+
+      # The moderator can still look at it; other people can't.
+      assert ctx.cm |> get(~p"/api/v1/posts/#{p.id}") |> json_response(200)
+
+      assert ctx.author
+             |> then(&auth(build_conn(), &1))
+             |> get(~p"/api/v1/posts/#{p.id}")
+             |> json_response(200)
+
+      build_conn() |> auth(ctx.pune) |> get(~p"/api/v1/posts/#{p.id}") |> problem(404)
+
+      assert {:ok, _} = Moderation.reverse({:admin, admin()}, held["id"], "fine")
+      assert queue.() == Enum.sort([r1.id, r2.id])
+    end
+
+    test "open apps are told when posting is paused or allowed, and when a grant changes", ctx do
+      Repo.delete!(ctx.g)
+      g = grant(ctx.mod, "district_2")
+      for u <- [ctx.author, ctx.mod], do: SosBharatWeb.Endpoint.subscribe("user:#{u.id}")
+      author = "user:#{ctx.author.id}"
+      mod = "user:#{ctx.mod.id}"
+
+      a =
+        ctx.cm
+        |> post(~p"/api/v1/mod/users/#{ctx.author.id}/mute", %{hours: 2})
+        |> json_response(200)
+
+      assert_receive %{topic: ^author, event: "account_update"}
+      staff = admin()
+      assert {:ok, _} = Moderation.reverse({:admin, staff}, a["id"], nil)
+      assert_receive %{topic: ^author, event: "account_update"}
+
+      assert {:ok, _} =
+               Moderation.Admin.update(staff, g.id, %{"action" => "suspend", "reason" => "x"})
+
+      assert_receive %{topic: ^mod, event: "account_update"}
+
+      ctx.cm |> post(~p"/api/v1/mod/users/#{ctx.author.id}/mute", %{hours: 2}) |> problem(403)
+      refute_receive %{topic: ^author, event: "account_update"}, 50
+    end
+
     test "remove comments in range only, never their own", ctx do
       p = post_row(ctx.author)
       c = comment(p, ctx.author)

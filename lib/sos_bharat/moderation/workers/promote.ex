@@ -84,6 +84,7 @@ defmodule SosBharat.Moderation.Workers.Promote do
             %{"type" => "moderation", "route" => "/moderate"}
           )
 
+          Moderation.tell(u.id)
           true
 
         nil ->

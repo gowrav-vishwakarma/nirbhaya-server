@@ -159,6 +159,14 @@ defmodule SosBharat.Moderation do
   def community_grant(user_id) when is_integer(user_id),
     do: Repo.one(from g in Grant, where: g.user_id == ^user_id)
 
+  @doc "Whether a moderator may open a held post: they hold a grant in force that covers it."
+  def sees_held?(%User{} = user, %Post{status: "pending_review"} = p) do
+    g = enabled?() && community_grant(user)
+    !!g and active?(g) and covers?(g, place_of(p))
+  end
+
+  def sees_held?(_, _), do: false
+
   @doc "Whether `grant` covers a place `{state, district_code}`."
   def covers?(%Grant{level: "national"}, _), do: true
   def covers?(%Grant{level: "state", state: s}, {s, _}) when is_binary(s), do: true
@@ -258,11 +266,17 @@ defmodule SosBharat.Moderation do
 
   # ---------------------------------------------------------------- reports
 
-  @doc "Open, not escalated reports in the moderator's range (not on their own posts)."
+  @doc """
+  Open, not escalated reports in the moderator's range (not on their own posts). Reports of a post
+  that is already held or gone wait: there is nothing left to do, and undoing the hold brings them back.
+  """
   def list_reports(%User{} = user, params) do
     with {:ok, g} <- authorize_list(user, "reports.review") do
       posts =
-        from(p in Post, where: p.user_id != ^user.id, select: p.id)
+        from(p in Post,
+          where: p.user_id != ^user.id and p.status in ["active", "closed"],
+          select: p.id
+        )
         |> in_range(g)
 
       from(r in PostReport,
@@ -391,7 +405,7 @@ defmodule SosBharat.Moderation do
   end
 
   defp hold!(%Post{status: status} = p) do
-    if status == "active",
+    if status in ["active", "closed"],
       do: p |> Ecto.Changeset.change(status: "pending_review") |> Repo.update!()
 
     status
@@ -408,7 +422,7 @@ defmodule SosBharat.Moderation do
          :ok <- outranks(g, t) do
       until = DateTime.add(Clock.now(), hours * 3600, :second)
 
-      Repo.transaction(fn ->
+      fn ->
         prev = t.muted_until
         t |> Ecto.Changeset.change(muted_until: until) |> Repo.update!()
 
@@ -430,8 +444,24 @@ defmodule SosBharat.Moderation do
         )
 
         a
-      end)
+      end
+      |> Repo.transaction()
+      |> tell(t.id)
     end
+  end
+
+  @doc """
+  Tells a user's open app to read `GET /me` and `GET /mod/me` again (`account_update`): their
+  posting was paused or allowed, or their moderator grant changed. Call it after the commit;
+  returns `result`.
+  """
+  def tell(result \\ :ok, user_id)
+
+  def tell({:error, _} = error, _user_id), do: error
+
+  def tell(result, user_id) do
+    Notifications.broadcast(user_id, "account_update", %{})
+    result
   end
 
   defp valid_hours(h, max) when is_integer(h) and h >= 1 and h <= max, do: :ok
@@ -581,6 +611,7 @@ defmodule SosBharat.Moderation do
 
       with {:ok, a} <- result do
         if a.user_id, do: maybe_auto_suspend(a.user_id)
+        if a.action == "mute_user", do: tell(a.target_id)
         {:ok, a}
       end
     else
@@ -697,7 +728,7 @@ defmodule SosBharat.Moderation do
         }
       )
 
-      :suspended
+      tell(:suspended, user_id)
     else
       _ -> :ok
     end
@@ -720,6 +751,8 @@ defmodule SosBharat.Moderation do
     if before.district_code != after_.district_code or before.state != after_.state do
       from(g in Grant, where: g.user_id == ^after_.id and g.status == "active")
       |> Repo.update_all(set: [status: "suspended", suspended_until: nil, reason: "moved"])
+
+      tell(after_.id)
     end
 
     :ok
