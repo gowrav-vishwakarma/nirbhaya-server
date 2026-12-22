@@ -686,7 +686,8 @@ created in the last 7 days.
   - No phones.
 - **`PUT /me/last-location {lat, lng, accuracy_m?}`** → `200 {stored: true|false}`.
   - `false` means throttled: the last fix is under 10 min old.
-  - `422 location_sharing_off` when no contact has both `can_raise_sos` and `share_last_location`.
+  - `422 location_sharing_off` when no contact has both `can_raise_sos` and `share_last_location`, and the daily
+    check-in is off or doesn't share it (§9.4).
   - Purged by the daily purge job after 7 days without an update, and cleared on a deletion request.
 - **`POST /sos-events {for_user_id, …}`** returns the event without `media`:
   - `201 {sos_event, existing: false}` when created;
@@ -1159,7 +1160,7 @@ shop's WhatsApp, or **"Chat on BizChat"** (a deep link to our separate BizChat a
   trip's contacts and the live location (countdown 0).
 - Oban: when `expected_arrival_at + 10 min` passes without arrival, or there's been no location for 10 min, the contacts get "Check on <name>"
   with the last location and one-tap **Call** and **Raise SOS for them**. The traveller is asked "Are you OK?" first, with a 2 min grace.
-- `care_update` `{}` on `user:<id>`: a suggestion arrived, or someone who notifies me checked in, missed it or changed
+- `care_update` `{}` on `user:<id>`: my contact request was answered, someone changed what I may do for them or removed me, a suggestion arrived, or someone who notifies me checked in, missed it or changed
   their schedule, a trip shared with me started, was late, answered or ended, or my own trip asks "Are you OK?"; the app reloads.
 - Trips and their locations are deleted 7 days after ending, except when the trip became an SOS.
 

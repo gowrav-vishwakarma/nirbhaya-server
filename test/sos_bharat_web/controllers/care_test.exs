@@ -179,6 +179,31 @@ defmodule SosBharatWeb.CareTest do
       assert_receive %Phoenix.Socket.Broadcast{event: "care_update"}
     end
 
+    test "\"include my last location\" alone lets the app store it, and the alert carries it", %{
+      cp: cp,
+      contact: c,
+      parent: parent,
+      child: child
+    } do
+      here = %{lat: base_lat(), lng: base_lng()}
+      schedule!(cp, c)
+      put(cp, ~p"/api/v1/me/last-location", here) |> problem(422, "location_sharing_off")
+
+      schedule!(cp, c, %{share_last_location: true})
+
+      assert %{"stored" => true} =
+               put(cp, ~p"/api/v1/me/last-location", here) |> json_response(200)
+
+      Repo.update_all(from(u in SosBharat.Accounts.User, where: u.id == ^parent.id),
+        set: [last_location_at: ist(9, 0)]
+      )
+
+      clear_pushes()
+      Checkins.tick(ist(10, 0))
+      assert [%{"data" => %{"lat" => lat}}] = pushes_to(child.id)
+      assert lat == base_lat()
+    end
+
     test "POST /me/checkin/ok", %{cp: cp} do
       assert %{"status" => "ok"} = post(cp, ~p"/api/v1/me/checkin/ok") |> json_response(200)
 

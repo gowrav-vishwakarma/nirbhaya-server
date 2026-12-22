@@ -595,7 +595,7 @@ defmodule SosBharat.Accounts do
 
   @doc """
   Stores the last known location sent by the open app. Only when the user shares it with at
-  least one trusted contact (else `422 location_sharing_off`), and at most every 10 minutes
+  least one trusted contact, or with a missed daily check-in (else `422 location_sharing_off`), and at most every 10 minutes
   (a newer call within that window is accepted but not stored: `{:ok, false}`).
   """
   def put_last_location(%User{} = user, params) do
@@ -603,7 +603,11 @@ defmodule SosBharat.Accounts do
       Repo.exists?(
         from c in SosBharat.Safety.EmergencyContact,
           where: c.user_id == ^user.id and c.share_last_location and c.can_raise_sos
-      )
+      ) or
+        Repo.exists?(
+          from s in SosBharat.Care.CheckinSchedule,
+            where: s.user_id == ^user.id and s.enabled and s.share_last_location
+        )
 
     now = Clock.now()
 

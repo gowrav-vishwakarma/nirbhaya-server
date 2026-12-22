@@ -152,8 +152,16 @@ defmodule SosBharat.Safety do
             Repo.rollback(cs)
         end
       end)
+      |> tap(fn
+        {:ok, c} when trust != %{} -> reload(c.contact_user_id)
+        _ -> :ok
+      end)
     end
   end
+
+  # An open app reloads its contacts, requests and family (`care_update`, api.md §9.5).
+  defp reload(nil), do: :ok
+  defp reload(user_id), do: Notifications.broadcast(user_id, "care_update", %{})
 
   # §8.1: only for a contact on the app who accepted. Sharing the last location needs
   # can_raise_sos; turning can_raise_sos off turns sharing off too.
@@ -273,7 +281,12 @@ defmodule SosBharat.Safety do
     end)
   end
 
-  def delete_contact(%EmergencyContact{} = c), do: Repo.delete(c)
+  def delete_contact(%EmergencyContact{} = c) do
+    with {:ok, c} <- Repo.delete(c) do
+      reload(c.contact_user_id)
+      {:ok, c}
+    end
+  end
 
   @doc "People who listed me as their emergency contact."
   def contact_requests(%User{id: id}) do
@@ -289,7 +302,10 @@ defmodule SosBharat.Safety do
       when decision in ["accepted", "declined"] do
     case Repo.get(EmergencyContact, id) do
       %EmergencyContact{contact_user_id: ^uid} = c ->
-        c |> Ecto.Changeset.change(status: decision) |> Repo.update()
+        with {:ok, c} <- c |> Ecto.Changeset.change(status: decision) |> Repo.update() do
+          reload(c.user_id)
+          {:ok, c}
+        end
 
       _ ->
         {:error, :not_found}

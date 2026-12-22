@@ -25,8 +25,8 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 | Cart and orders: delivery, pickup, accept to delivered, decline, cancel, rating | ✅ `shops.spec` | ✅ | WhatsApp and UPI apps themselves not opened in tests |
 | Daily check-in: suggest, turn on, I'm OK, change, pause, missed, late OK | ✅ `care.spec` | ✅ | Reminders are local notifications only (no new permission); they need a phone to test. The test makes a check-in "missed" at 00:30, so it fails between 00:00 and 00:30 IST |
 | Safe trip: share, follow live, more time, "Are you OK?", late alert, arrive, end, Send SOS | ✅ `care.spec` | ✅ | Family finds open trips on the home (`GET /trips/shared`), without the push. Push itself and screen-on need a phone |
-| Emergency contacts, invite, trust settings | partly (seeded) | ✅ | adding/removing contacts in the app not tested real |
-| Profile, avatar, places, volunteering | ❌ | ✅ | |
+| Emergency contacts: by SOS ID or phone, accept, decline, trust, primary, remove | ✅ `account.spec` | ✅ | Someone who accepted has no way in the app to step back later (the server allows it). Sharing the invite and scanning a QR code need a phone |
+| Profile, photo, language, SOS ID, volunteer places, nearby volunteers, delete and keep account, sign out | ✅ `account.spec` | ✅ | First sign-up of a new number (onboarding) not tested real |
 | Neighbourhood home, near-you strip | ❌ | ✅ | |
 | News | ❌ | ✅ | admin side ✅ real |
 | Search (posts, shops, products) | ❌ | ✅ | |
@@ -53,8 +53,7 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 2. ~~Storage with MinIO~~ done 2026-12-22 (admin screen rebuilt: it did not work with the real server).
 3. ~~Shops and orders real test~~ done 2026-12-22; owner screens added to the device sweep.
 4. ~~Check-in and safe trip real test~~ done 2026-12-22; added to the device sweep.
-5. **Contacts, profile, places, volunteering** real test. Known: "Nearby volunteers" falls back to a made-up place
-   (`places_providers.dart`, `FakeBackend.home`) when there is no location and no saved place.
+5. ~~Contacts, profile, places, volunteering real test~~ done 2026-12-22; sheets and dialogs added to the device sweep.
 6. **News, search, moderation, alerts** real test.
 7. **OpenAPI** file as the source of truth + contract tests (app's 20 skipped tests).
 8. **PWA**: install, offline shell, web push where the browser allows.
