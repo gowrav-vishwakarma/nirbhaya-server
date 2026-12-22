@@ -179,6 +179,8 @@ defmodule SosBharatWeb.CareTest do
       parent: parent,
       contact: c
     } do
+      SosBharatWeb.Endpoint.subscribe("user:#{parent.id}")
+
       s =
         cc
         |> post(~p"/api/v1/contacts/#{parent.id}/checkin-suggestion", %{
@@ -189,6 +191,8 @@ defmodule SosBharatWeb.CareTest do
         |> json_response(201)
 
       assert s["from"]["display_name"] =~ "Sunita"
+      # an open app reloads
+      assert_receive %Phoenix.Socket.Broadcast{event: "care_update"}
 
       assert [%{"id" => sid}] =
                get(cp, ~p"/api/v1/me/checkin") |> json_response(200) |> Map.get("suggestions")
@@ -337,10 +341,17 @@ defmodule SosBharatWeb.CareTest do
 
       clear_pushes()
 
-      assert %{"asked_at" => nil} =
+      assert %{"asked_at" => nil, "alerted_at" => nil} =
                post(cp, ~p"/api/v1/trips/#{t["id"]}/ok", %{extend_min: 15}) |> json_response(200)
 
       assert [%{"data" => %{"type" => "trip_ok"}}] = pushes_to(child.id)
+
+      # silent again after the OK: asked again, and the contacts are alerted again
+      clear_pushes()
+      later = DateTime.add(Repo.get!(Trip, t["id"]).expected_arrival_at, 600)
+      Trips.tick(later)
+      Trips.tick(DateTime.add(later, 120))
+      assert [%{"data" => %{"type" => "trip_alert"}}] = pushes_to(child.id)
     end
 
     test "no location for 10 min asks the traveller", %{cp: cp, contact: c, parent: parent} do

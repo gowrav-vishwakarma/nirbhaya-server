@@ -1148,12 +1148,14 @@ shop's WhatsApp, or **"Chat on BizChat"** (a deep link to our separate BizChat a
 - The app sends `PUT /trips/{id}/location {lat,lng}` (about every 20 s) **while the trip screen is open**. No new
   permissions; the screen keeps itself awake. Each update reaches the shared contacts as `trip_update` on their own
   `user:<id>` channel. `GET /trips/current`, `GET /trips/{id}` (owner; shared contacts only while active).
-- `POST /trips/{id}/ok {extend_min?}` answers "Are you OK?" and can push the expected arrival later (1–120 min).
+- `POST /trips/{id}/ok {extend_min?}` answers "Are you OK?" and can push the expected arrival later (1–120 min). It also clears
+  the alert, so the contacts are told again if the traveller goes quiet later.
 - The shared contacts get a push "Priya started a trip home". They see a live view (map, ETA, last update), and only while the trip is active.
 - `POST /trips/{id}/arrived` and `/cancel` notify the contacts. `POST /trips/{id}/sos` turns the trip into an SOS with the
   trip's contacts and the live location (countdown 0).
 - Oban: when `expected_arrival_at + 10 min` passes without arrival, or there's been no location for 10 min, the contacts get "Check on <name>"
   with the last location and one-tap **Call** and **Raise SOS for them**. The traveller is asked "Are you OK?" first, with a 2 min grace.
+- `care_update` `{}` on `user:<id>`: a suggestion arrived, or someone who notifies me checked in or missed it; the app reloads.
 - Trips and their locations are deleted 7 days after ending, except when the trip became an SOS.
 
 ### 9.6 App UX
@@ -1161,12 +1163,13 @@ shop's WhatsApp, or **"Chat on BizChat"** (a deep link to our separate BizChat a
   - SOS button
   - check-in card ("I'm OK" button, or "Set up daily check-in")
   - "Start safe trip"
-  - "Raise SOS for someone"
-  - emergency numbers and contacts
+  - emergency numbers
+  - "My family": the people who trust me, with today's check-in and Call (hidden when nobody does)
+  - emergency contacts
   - a compact "Near you today" strip: a few posts and shops, with a "See all" link that opens Community.
 - **Community**:
-  - one feed with category chips: All · Jobs · Help · Buy & sell · Offers · Looking for · Shops
-  - search at the top
+  - one feed; icons at the top: new post (+), search, filter (All · Events · Jobs · Help · Buy & sell · Offers · Looking for · Shops,
+    and categories); an active filter shows as one chip that clears it
   - one composer with a category picker and a few extra fields per category
   - each post card shows Call / WhatsApp when the author chose "Show my number on this post"
 - **Account → My posts**: my posts, with "Mark as done" (close).

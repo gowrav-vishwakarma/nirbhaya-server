@@ -70,8 +70,10 @@ defmodule SosBharat.Care.Checkins do
       |> Ecto.Changeset.change(status: "ok", ok_at: now)
       |> Repo.insert_or_update()
 
-    if row && row.alerted_at do
-      with %CheckinSchedule{} = s <- get_schedule(user) do
+    with %CheckinSchedule{} = s <- get_schedule(user) do
+      live_update(notify_user_ids(s))
+
+      if row && row.alerted_at do
         Notifications.push(
           notify_user_ids(s),
           "#{User.display_name(user)} checked in",
@@ -162,6 +164,7 @@ defmodule SosBharat.Care.Checkins do
           %{type: "checkin_suggestion", suggestion_id: s.id, route: "/checkin"}
         )
 
+        live_update([to_user_id])
         {:ok, Repo.preload(s, :from_user)}
       end
     else
@@ -272,6 +275,7 @@ defmodule SosBharat.Care.Checkins do
     if Time.compare(time, s.deadline) != :lt and is_nil(row.alerted_at) do
       alert(s, u, now)
       save(row, status: "missed", alerted_at: now)
+      live_update(notify_user_ids(s))
     end
   end
 
@@ -304,6 +308,10 @@ defmodule SosBharat.Care.Checkins do
   end
 
   defp last_location(_s, _u, _now), do: %{}
+
+  # Open apps reload their check-in and family status (push may be off, e.g. on the web).
+  defp live_update(user_ids),
+    do: Enum.each(user_ids, &Notifications.broadcast(&1, "care_update", %{}))
 
   defp notify_user_ids(%CheckinSchedule{user_id: uid, notify_contact_ids: ids}) do
     Repo.all(

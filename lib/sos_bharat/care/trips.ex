@@ -145,7 +145,7 @@ defmodule SosBharat.Care.Trips do
     end
   end
 
-  @doc "\"I'm OK\": clears the question, and may push the expected arrival later (minutes)."
+  @doc "\"I'm OK\": clears the question and the alert, and may push the expected arrival later (minutes)."
   def ok(trip, params, now \\ Clock.now())
 
   def ok(%Trip{status: "active"} = trip, params, now) do
@@ -156,16 +156,20 @@ defmodule SosBharat.Care.Trips do
         do: Enum.max([trip.expected_arrival_at, now], DateTime) |> DateTime.add(extend * 60),
         else: trip.expected_arrival_at
 
+    told = trip.alerted_at != nil
+
+    # Clearing alerted_at too: if they go quiet again, the contacts must hear again.
     trip =
       trip
       |> Ecto.Changeset.change(
         asked_at: nil,
+        alerted_at: nil,
         expected_arrival_at: expected,
         last_location_at: now
       )
       |> Repo.update!()
 
-    if trip.alerted_at, do: notify_ok(trip)
+    if told, do: notify_ok(trip)
     broadcast(trip)
     {:ok, trip}
   end
