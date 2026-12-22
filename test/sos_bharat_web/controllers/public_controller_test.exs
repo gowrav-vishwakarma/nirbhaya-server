@@ -20,6 +20,35 @@ defmodule SosBharatWeb.PublicControllerTest do
            |> response(304)
   end
 
+  test "config has the web push settings from the environment; admin can change them", %{
+    conn: conn
+  } do
+    before = Application.fetch_env!(:sos_bharat, :public)
+    on_exit(fn -> Application.put_env(:sos_bharat, :public, before) end)
+
+    firebase = %{
+      "apiKey" => "k",
+      "appId" => "1:2:web:3",
+      "messagingSenderId" => "2",
+      "projectId" => "p"
+    }
+
+    Application.put_env(
+      :sos_bharat,
+      :public,
+      Keyword.merge(before, web_push_vapid_key: "env-key", web_push_firebase: firebase)
+    )
+
+    web_push = fn ->
+      conn |> get(~p"/api/v1/config") |> json_response(200) |> Map.fetch!("web_push")
+    end
+
+    assert web_push.() == %{"vapid_public_key" => "env-key", "firebase_web" => firebase}
+
+    SosBharat.Settings.put("web_push.vapid_public_key", "admin-key")
+    assert web_push.()["vapid_public_key"] == "admin-key"
+  end
+
   test "security headers and request id", %{conn: conn} do
     c = get(conn, ~p"/api/v1/config")
     assert get_resp_header(c, "x-content-type-options") == ["nosniff"]

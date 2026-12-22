@@ -31,6 +31,7 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 | Search (products, shops, posts), typeahead, recent | ✅ `search.spec` | ✅ `search_real_life_test.exs`: 286 real-life queries | Words come from `priv/search_words.txt` + Admin > Search synonyms. No log of searches that found nothing yet. English and Hinglish are strongest; Hindi and Gujarati words outside the list match only if they sound like the title |
 | Community moderators (hold, mute, remove comment) | ✅ | ✅ | `moderation.spec.mjs`; not on the real server: automatic promotion, nominations, the daily limit |
 | Alerts list, unread count | ✅ | ✅ | `alerts.spec.mjs` |
+| Web app: install, offline start, updates, turn on alerts, alert shown and tapped | ✅ `pwa.spec` | | One real Firebase alert checked by hand in Chrome; the test imitates Firebase's message, the permission question and the tap. iPhone and Android phones not tried |
 | Languages (English, Hindi, Gujarati) | ❌ | ✅ goldens | |
 
 **Test that fails now and then:** "hot queries use their indexes" (`explain_test.exs`), at "neighbourhood shops": the
@@ -64,9 +65,9 @@ a row. Not fixed. An earlier single failure that day may be the same one (its na
 8. ~~OpenAPI file and contract tests~~ done 2026-12-22: `priv/openapi.json` has all endpoints; the server's tests, the
    app's models and both browser suites are checked against it (README, "The API contract"). Found and fixed: your own
    like on a comment was forgotten, news never named its source, helpers' photos were not shown.
-9. **PWA**: install, offline shell, web push where the browser allows. The web host must serve the app's start page
-   for every address (shared links like `/news/12`), as `frontend-v3/e2e/web.mjs` does.
-10. **Release**: Android signing with the existing Play Store keystore (from
+9. ~~PWA~~ done 2026-12-22: install, opens without internet, updates itself, alerts with the app closed. Found and fixed
+   on the way: a screen opened by an alert or link had no Back button (20 screens), and "Requests" opened the wrong tab.
+10. **Release**: `version.force_update` from the server is not used by the app yet; Android signing with the existing Play Store keystore (from
    `_private-backup-2026-12-21`), iOS build, real phones (push with app closed), store update.
 
 ## Outside the code

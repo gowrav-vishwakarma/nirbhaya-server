@@ -140,7 +140,8 @@ docker compose -f deploy/docker-compose.prod.yml run --rm api bin/migrate
 docker compose -f deploy/docker-compose.prod.yml run --rm api bin/sos_bharat eval "SosBharat.Release.seed()"
 docker compose -f deploy/docker-compose.prod.yml run --rm api \
   bin/sos_bharat eval 'SosBharat.Release.create_admin("you@example.com", "Your Name")'   # prints a setup link
-sudo cp deploy/nginx/sosbharat.conf /etc/nginx/sites-available/ && sudo certbot --nginx -d api.sosbharat.com -d rtc.sosbharat.com
+sudo cp deploy/nginx/sosbharat.conf /etc/nginx/sites-available/ && sudo certbot --nginx -d api.sosbharat.com -d rtc.sosbharat.com -d sosbharat.com -d www.sosbharat.com
+# the app in the browser: tool/build_web in the app's repo, then copy build/web to /var/www/sosbharat
 ```
 
 The API container listens on `127.0.0.1:4100` only, runs as a non-root user with a read-only

@@ -31,7 +31,9 @@ pushed with the code.
   limiting. How to check a change this way: `.claude/skills/verify/SKILL.md`.
 - **Done:** item 8, the API contract: `priv/openapi.json`, checked by every test. Changed an answer? See "The API contract"
   in the backend README. After pulling run `flutter pub get` and `bin/e2e up`.
-- **Next:** item 9, PWA (ask before starting).
+- **Done:** item 9, installable web app: "The web app" in the app's README. Build it with `tool/build_web`. After pulling run
+  `flutter pub get`. A real alert through Firebase reached a browser with the app closed (2026-12-22).
+- **Next:** item 10, release (ask before starting).
 - **Before switching computers:** run `git status` and `git log origin/v3..v3` in all three
   projects; anything shown is only on that computer until it is pushed.
 
@@ -44,6 +46,8 @@ pushed with the code.
 - Someone who accepted being an emergency contact can't step back in the app (the server allows it).
 - Server to rent: one with 2 cores and 4 GB is suggested for the start, a separate live-video server later by settings
   only ([server-size.md](server-size.md)). Check price and region before buying.
+- Web address: the nginx file serves the web app at sosbharat.com, because shared links point there. The v2 site there would
+  be replaced. OK, or another address?
 - The app asks for a few things the server doesn't send, so they never show: a place name on posts, my own status on an
   alert I accepted. Add them to the server, or drop them from the app? (list: `fine` in
   `frontend-v3/test/contract/app_vs_openapi_test.dart`)
@@ -93,7 +97,7 @@ images on disk.
 
 | What | Where it lives | Needed for |
 |---|---|---|
-| `backend-v3/.env` (Firebase server key, SMS gateway, S3, news API, settings key) | the computer it was made on + the backup folder | real push, real SMS, real S3. Not needed for dev or tests |
+| `backend-v3/.env` (Firebase server key, `FIREBASE_WEB_*` for alerts in the browser: copy the values to the other computer, SMS gateway, S3, news API, settings key) | the computer it was made on + the backup folder | real push, real SMS, real S3. Not needed for dev or tests |
 | Play Store upload keystore + its passwords | `_private-backup-2026-12-21/frontend-app-v2/secrets/` (**only copy**) | signing Android releases |
 
 - Carry them between computers yourself (USB stick or a password manager), never by git, chat

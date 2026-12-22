@@ -73,6 +73,17 @@ config :sos_bharat, :public,
     ),
   map_tile_url: env.("MAP_TILE_URL", "https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
   map_attribution: env.("MAP_ATTRIBUTION", "© OpenStreetMap contributors"),
+  # Alerts in the browser: public settings the web app needs to get its Firebase token.
+  web_push_vapid_key: env.("FIREBASE_WEB_VAPID_KEY", nil),
+  web_push_firebase:
+    if(env.("FIREBASE_WEB_API_KEY", nil),
+      do: %{
+        "apiKey" => env.("FIREBASE_WEB_API_KEY", nil),
+        "appId" => env.("FIREBASE_WEB_APP_ID", nil),
+        "messagingSenderId" => env.("FIREBASE_WEB_SENDER_ID", nil),
+        "projectId" => env.("FIREBASE_PROJECT_ID", nil)
+      }
+    ),
   tester_device_ids: list.("TESTER_DEVICE_IDS", [])
 
 config :sos_bharat, :sos,

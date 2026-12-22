@@ -54,8 +54,9 @@ defmodule SosBharatWeb.MetaController do
       media_cdn_url: SosBharat.Media.StorageSettings.current().cdn_url,
       ice: ice(),
       web_push: %{
-        vapid_public_key: Settings.get("web_push.vapid_public_key"),
-        firebase_web: Settings.get("web_push.firebase_web")
+        vapid_public_key:
+          Settings.get("web_push.vapid_public_key", Settings.public(:web_push_vapid_key)),
+        firebase_web: Settings.get("web_push.firebase_web", Settings.public(:web_push_firebase))
       },
       features: features,
       version: version
