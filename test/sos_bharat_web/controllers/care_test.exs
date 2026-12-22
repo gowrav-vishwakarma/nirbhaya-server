@@ -164,6 +164,21 @@ defmodule SosBharatWeb.CareTest do
                Checkins.status_for_viewer(child.id, [parent.id], ist(10, 5))[parent.id]
     end
 
+    test "an open family app hears when it is turned on, paused, or no longer theirs", %{
+      cp: cp,
+      contact: c,
+      parent: parent,
+      child: child
+    } do
+      SosBharatWeb.Endpoint.subscribe("user:#{child.id}")
+      schedule!(cp, c)
+      assert_receive %Phoenix.Socket.Broadcast{event: "care_update"}
+      schedule!(cp, c, %{paused_until: "2027-01-06"})
+      assert_receive %Phoenix.Socket.Broadcast{event: "care_update"}
+      schedule!(cp, contact(parent, user()))
+      assert_receive %Phoenix.Socket.Broadcast{event: "care_update"}
+    end
+
     test "POST /me/checkin/ok", %{cp: cp} do
       assert %{"status" => "ok"} = post(cp, ~p"/api/v1/me/checkin/ok") |> json_response(200)
 
@@ -177,6 +192,7 @@ defmodule SosBharatWeb.CareTest do
       cp: cp,
       cc: cc,
       parent: parent,
+      child: child,
       contact: c
     } do
       SosBharatWeb.Endpoint.subscribe("user:#{parent.id}")
@@ -197,7 +213,9 @@ defmodule SosBharatWeb.CareTest do
       assert [%{"id" => sid}] =
                get(cp, ~p"/api/v1/me/checkin") |> json_response(200) |> Map.get("suggestions")
 
+      SosBharatWeb.Endpoint.subscribe("user:#{child.id}")
       body = post(cp, ~p"/api/v1/checkin-suggestions/#{sid}/accept") |> json_response(200)
+      assert_receive %Phoenix.Socket.Broadcast{event: "care_update"}
       assert body["schedule"]["window_start"] == "08:00"
       assert body["schedule"]["days"] == [1, 2, 3, 4, 5]
       assert body["schedule"]["notify_contact_ids"] == [c.id]
@@ -297,6 +315,58 @@ defmodule SosBharatWeb.CareTest do
       get(cc, ~p"/api/v1/trips/#{t["id"]}") |> problem(404)
       assert get(cp, ~p"/api/v1/trips/current") |> json_response(200) == %{"trip" => nil}
       post(cp, ~p"/api/v1/trips/#{t["id"]}/cancel") |> problem(422, "trip_ended")
+    end
+
+    test "contacts find an open trip without the push, and hear of every change", %{
+      cp: cp,
+      cc: cc,
+      contact: c,
+      parent: parent,
+      child: child,
+      conn: conn
+    } do
+      shared = fn conn ->
+        get(conn, ~p"/api/v1/trips/shared") |> json_response(200) |> Map.fetch!("data")
+      end
+
+      care_update = fn user ->
+        topic = "user:#{user.id}"
+        assert_receive %Phoenix.Socket.Broadcast{event: "care_update", topic: ^topic}
+      end
+
+      get(conn, ~p"/api/v1/trips/shared") |> problem(401)
+      assert shared.(cc) == []
+      SosBharatWeb.Endpoint.subscribe("user:#{parent.id}")
+      SosBharatWeb.Endpoint.subscribe("user:#{child.id}")
+
+      # started without a location: still announced
+      t = start_trip(cp, c, %{lat: nil, lng: nil}) |> json_response(201)
+      care_update.(child)
+      assert [%{"id" => id, "user" => %{"display_name" => name}}] = shared.(cc)
+      assert id == t["id"] and name =~ "Kamla"
+
+      # not for the traveller, a stranger, or a contact it wasn't shared with
+      other = user()
+      contact(parent, other)
+      for u <- [parent, other, user()], do: assert(shared.(auth(conn, u)) == [])
+
+      # asked: the traveller's open app shows it; then both hear of the alert
+      late = DateTime.add(Repo.get!(Trip, id).expected_arrival_at, 600)
+      Trips.tick(late)
+      care_update.(parent)
+      refute_received %Phoenix.Socket.Broadcast{event: "care_update"}
+      Trips.tick(DateTime.add(late, 120))
+      care_update.(parent)
+      care_update.(child)
+      assert [%{"alerted_at" => at}] = shared.(cc)
+      assert at
+
+      post(cp, ~p"/api/v1/trips/#{id}/ok", %{extend_min: 15}) |> json_response(200)
+      care_update.(child)
+
+      post(cp, ~p"/api/v1/trips/#{id}/arrived") |> json_response(200)
+      care_update.(child)
+      assert shared.(cc) == []
     end
 
     test "validation", %{cp: cp, contact: c} do

@@ -186,6 +186,7 @@ defmodule SosBharatWeb.Router do
     # §9.5 safe trip
     post "/trips", TripController, :create
     get "/trips/current", TripController, :current
+    get "/trips/shared", TripController, :shared
     get "/trips/:id", TripController, :show
     put "/trips/:id/location", TripController, :location
     post "/trips/:id/ok", TripController, :ok

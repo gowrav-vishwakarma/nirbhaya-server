@@ -16,6 +16,11 @@ defmodule SosBharatWeb.TripController do
     end
   end
 
+  # GET /trips/shared: open trips my family shares with me
+  def shared(conn, _) do
+    json(conn, %{data: Enum.map(Trips.shared_with(me(conn)), &trip(&1, me(conn)))})
+  end
+
   # GET /trips/:id (owner, or a shared contact while active)
   def show(conn, %{"id" => id}) do
     with {:ok, t} <- Trips.get_for(me(conn), int_id(id)), do: json(conn, trip(t, me(conn)))

@@ -96,6 +96,21 @@ defmodule SosBharat.Care.Trips do
   def current(%User{id: uid}),
     do: Repo.one(from t in Trip, where: t.user_id == ^uid and t.status == "active")
 
+  @doc "Open trips shared with me, latest first: the way back to one when its push is gone."
+  def shared_with(%User{id: uid}) do
+    Repo.all(
+      from t in Trip,
+        join: c in EmergencyContact,
+        on: c.user_id == t.user_id and c.contact_user_id == ^uid and c.status == "accepted",
+        join: u in assoc(t, :user),
+        where:
+          t.status == "active" and u.status == "active" and
+            c.id == fragment("ANY(?)", t.share_with_contact_ids),
+        order_by: [desc: t.id],
+        preload: [user: u]
+    )
+  end
+
   @doc "The owner always; a shared contact only while the trip is active."
   def get_for(%User{id: uid}, id) do
     case Repo.get(Trip, id) |> Repo.preload(:user) do
@@ -117,7 +132,7 @@ defmodule SosBharat.Care.Trips do
     end
   end
 
-  @doc "Location update from the traveller's app. Also answers a pending \"Are you OK?\"."
+  @doc "Location update from the traveller's app. \"Are you OK?\" still needs their tap."
   def update_location(trip, params, now \\ Clock.now())
 
   def update_location(%Trip{status: "active"} = trip, params, now) do
@@ -233,6 +248,7 @@ defmodule SosBharat.Care.Trips do
         |> Ecto.Changeset.change(status: "sos", sos_event_id: event.id, ended_at: Clock.now())
         |> Repo.update!()
 
+      reload(viewer_ids(trip))
       broadcast(trip)
       {:ok, trip, event}
     end
@@ -275,6 +291,9 @@ defmodule SosBharat.Care.Trips do
         %{type: "trip_check", trip_id: t.id, route: "/trips/#{t.id}"},
         channel: "safety"
       )
+
+      # An open app asks at once (push may be off, e.g. on the web).
+      reload([t.user_id])
     end
 
     # 2. No answer within the grace: alert the contacts.
@@ -291,8 +310,10 @@ defmodule SosBharat.Care.Trips do
       t = Repo.update!(Ecto.Changeset.change(t, alerted_at: now))
       name = User.display_name(t.user)
 
+      viewers = viewer_ids(t)
+
       Notifications.push(
-        viewer_ids(t),
+        viewers,
         "Check on #{name}",
         "#{name} hasn't reached #{label(t)} and didn't answer. Call them, or raise an SOS for them.",
         %{type: "trip_alert", trip_id: t.id, user_id: t.user_id, route: "/trips/#{t.id}"}
@@ -300,6 +321,7 @@ defmodule SosBharat.Care.Trips do
         channel: "safety"
       )
 
+      reload([t.user_id | viewers])
       broadcast(t)
     end
 
@@ -332,9 +354,13 @@ defmodule SosBharat.Care.Trips do
     )
   end
 
+  # A trip started, was answered or ended: a push, and open apps reload.
   defp notify(trip, _user, title, body, type) do
+    viewers = viewer_ids(trip)
+    reload(viewers)
+
     Notifications.push(
-      viewer_ids(trip),
+      viewers,
       title,
       body,
       %{type: type, trip_id: trip.id, user_id: trip.user_id, route: "/trips/#{trip.id}"},
@@ -353,6 +379,9 @@ defmodule SosBharat.Care.Trips do
       "trip_ok"
     )
   end
+
+  defp reload(user_ids),
+    do: Enum.each(user_ids, &Notifications.broadcast(&1, "care_update", %{}))
 
   defp broadcast(trip) do
     payload = %{

@@ -13,7 +13,9 @@ pushed with the code.
   load from either (`frontend-v3/e2e/storage.spec.mjs`, `admin-v3/test/e2e/storage.spec.ts`).
 - **Done:** item 3, shops and orders (`frontend-v3/e2e/shops.spec.mjs`); shop owner and rating
   screens added to the 15-device sweep (`frontend-v3/test/widget/devices_test.dart`).
-- **Next:** item 4, check-in and safe trip.
+- **Done:** item 4, check-in and safe trip (`frontend-v3/e2e/care.spec.mjs`). Messages (`showToast`)
+  now let taps through, so they can't block a button such as Send SOS.
+- **Next:** item 5, contacts, profile, places, volunteering.
 - **Before switching computers:** run `git status` and `git log origin/v3..v3` in all three
   projects; anything shown is only on that computer until it is pushed.
 

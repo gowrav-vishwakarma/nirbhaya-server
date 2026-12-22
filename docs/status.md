@@ -20,11 +20,11 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 | Posts: photos, carousel, like, comment, reply, edit, report, delete | ✅ `posts.spec` | ✅ | |
 | Post categories: help, job, buy & sell, looking for, shop offer, event | ✅ `posts.spec` | ✅ | |
 | Contact button (Call / WhatsApp), mark as done, filters | ✅ `posts.spec` | ✅ | WhatsApp/phone apps themselves not opened in tests |
-| YouTube posts | ✅ `posts.spec` | ✅ | |
+| YouTube posts | ✅ `posts.spec` | ✅ | The last `posts.spec` step (open a post, delete it) failed 1 of 3 full runs on 2026-12-22: the tap didn't open the post. Cause not found |
 | Shops: set up, catalog, photos, stock, product search, pause, show-only, close | ✅ `shops.spec` | ✅ | The app has no way to add a shop logo or cover (the server supports both), and a product takes one photo (server: 4). Drag to reorder, map pin, per-km and by-distance charges not tested real |
 | Cart and orders: delivery, pickup, accept to delivered, decline, cancel, rating | ✅ `shops.spec` | ✅ | WhatsApp and UPI apps themselves not opened in tests |
-| Daily check-in | ❌ | ✅ | reminders are local notifications only (no new permission) |
-| Safe trip | ❌ | ✅ | |
+| Daily check-in: suggest, turn on, I'm OK, change, pause, missed, late OK | ✅ `care.spec` | ✅ | Reminders are local notifications only (no new permission); they need a phone to test. The test makes a check-in "missed" at 00:30, so it fails between 00:00 and 00:30 IST |
+| Safe trip: share, follow live, more time, "Are you OK?", late alert, arrive, end, Send SOS | ✅ `care.spec` | ✅ | Family finds open trips on the home (`GET /trips/shared`), without the push. Push itself and screen-on need a phone |
 | Emergency contacts, invite, trust settings | partly (seeded) | ✅ | adding/removing contacts in the app not tested real |
 | Profile, avatar, places, volunteering | ❌ | ✅ | |
 | Neighbourhood home, near-you strip | ❌ | ✅ | |
@@ -52,8 +52,9 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 1. ~~Posts and photos real test~~ done 2026-12-22.
 2. ~~Storage with MinIO~~ done 2026-12-22 (admin screen rebuilt: it did not work with the real server).
 3. ~~Shops and orders real test~~ done 2026-12-22; owner screens added to the device sweep.
-4. **Check-in and safe trip** real test.
-5. **Contacts, profile, places, volunteering** real test.
+4. ~~Check-in and safe trip real test~~ done 2026-12-22; added to the device sweep.
+5. **Contacts, profile, places, volunteering** real test. Known: "Nearby volunteers" falls back to a made-up place
+   (`places_providers.dart`, `FakeBackend.home`) when there is no location and no saved place.
 6. **News, search, moderation, alerts** real test.
 7. **OpenAPI** file as the source of truth + contract tests (app's 20 skipped tests).
 8. **PWA**: install, offline shell, web push where the browser allows.

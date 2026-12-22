@@ -28,8 +28,11 @@ defmodule SosBharat.Care.Checkins do
     current = get_schedule(user) || %CheckinSchedule{user_id: user.id}
     cs = CheckinSchedule.changeset(current, params)
 
-    with :ok <- check_contacts(user, Ecto.Changeset.get_field(cs, :notify_contact_ids), cs) do
-      Repo.insert_or_update(cs)
+    with :ok <- check_contacts(user, Ecto.Changeset.get_field(cs, :notify_contact_ids), cs),
+         {:ok, s} <- Repo.insert_or_update(cs) do
+      # Those no longer told, too: their card changes as well.
+      live_update(Enum.uniq(notify_user_ids(current) ++ notify_user_ids(s)))
+      {:ok, s}
     end
   end
 
@@ -195,6 +198,7 @@ defmodule SosBharat.Care.Checkins do
           if decision == "accepted", do: apply_suggestion(me, s)
           Repo.preload(s, :from_user)
         end)
+        |> tap(fn _ -> live_update([s.from_user_id]) end)
 
       %CheckinSuggestion{to_user_id: ^uid} ->
         {:error, {:unprocessable, "already_decided", "This suggestion was already answered."}}
@@ -231,9 +235,9 @@ defmodule SosBharat.Care.Checkins do
     |> Repo.insert_or_update!()
   end
 
-  # ------------------------------------------------------------------ the minute tick
+  # ------------------------------------------------------------------ the 5-minute tick
 
-  @doc "Reminders and alerts due at `now`. Idempotent: each step is stamped on today's row."
+  @doc "Alerts due at `now`. Idempotent: the alert is stamped on today's row."
   def tick(now \\ Clock.now()) do
     local = DateTime.add(now, @ist_offset_s)
     day = DateTime.to_date(local)

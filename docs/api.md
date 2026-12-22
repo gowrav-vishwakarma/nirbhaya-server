@@ -1150,6 +1150,8 @@ shop's WhatsApp, or **"Chat on BizChat"** (a deep link to our separate BizChat a
 - The app sends `PUT /trips/{id}/location {lat,lng}` (about every 20 s) **while the trip screen is open**. No new
   permissions; the screen keeps itself awake. Each update reaches the shared contacts as `trip_update` on their own
   `user:<id>` channel. `GET /trips/current`, `GET /trips/{id}` (owner; shared contacts only while active).
+- `GET /trips/shared` → `{data:[trip]}`: open trips shared with me, latest first (each with `user`, the traveller). The home
+  shows them, so a contact can follow without the push.
 - `POST /trips/{id}/ok {extend_min?}` answers "Are you OK?" and can push the expected arrival later (1–120 min). It also clears
   the alert, so the contacts are told again if the traveller goes quiet later.
 - The shared contacts get a push "Priya started a trip home". They see a live view (map, ETA, last update), and only while the trip is active.
@@ -1157,7 +1159,8 @@ shop's WhatsApp, or **"Chat on BizChat"** (a deep link to our separate BizChat a
   trip's contacts and the live location (countdown 0).
 - Oban: when `expected_arrival_at + 10 min` passes without arrival, or there's been no location for 10 min, the contacts get "Check on <name>"
   with the last location and one-tap **Call** and **Raise SOS for them**. The traveller is asked "Are you OK?" first, with a 2 min grace.
-- `care_update` `{}` on `user:<id>`: a suggestion arrived, or someone who notifies me checked in or missed it; the app reloads.
+- `care_update` `{}` on `user:<id>`: a suggestion arrived, or someone who notifies me checked in, missed it or changed
+  their schedule, a trip shared with me started, was late, answered or ended, or my own trip asks "Are you OK?"; the app reloads.
 - Trips and their locations are deleted 7 days after ending, except when the trip became an SOS.
 
 ### 9.6 App UX
