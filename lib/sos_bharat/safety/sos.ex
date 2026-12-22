@@ -1464,15 +1464,10 @@ defmodule SosBharat.Safety.Sos do
   def start_recording(event_id) do
     case Repo.get(SosEvent, event_id) do
       %SosEvent{status: "active", media_room: room, egress_id: nil} = e when is_binary(room) ->
-        prefix = Application.fetch_env!(:sos_bharat, SosBharat.Media.Storage.S3)[:prefix] || ""
-
+        # A random name: the bucket's CDN may be public, a recording must not be guessable.
         key =
-          Path.join([
-            prefix,
-            "sos_recording",
-            to_string(e.user_id),
-            "#{e.id}-#{System.system_time(:second)}.mp4"
-          ])
+          SosBharat.Media.Storage.key_prefix() <>
+            "sos_recording/#{e.user_id}/#{e.id}-#{Ecto.UUID.generate()}.mp4"
 
         case SosBharat.Media.LiveKit.RoomService.impl().start_egress(room, key) do
           {:ok, egress_id} ->

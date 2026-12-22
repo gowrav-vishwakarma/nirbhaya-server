@@ -83,12 +83,27 @@ defmodule SosBharat.Media.StorageSettings do
         nil,
         &if(is_binary(&1), do: String.trim_trailing(&1, "/"), else: &1)
       )
+      |> default_cdn()
 
     case errors(p) do
       errs when errs == %{} -> {:ok, p}
       errs -> {:error, {:validation, errs}}
     end
   end
+
+  # No CDN given: files are read from the bucket itself, or from this server's disk.
+  defp default_cdn(%{cdn_url: url} = p) when is_binary(url), do: p
+
+  defp default_cdn(%{provider: "s3", endpoint: e, bucket: b} = p)
+       when is_binary(e) and is_binary(b),
+       do: Map.put(p, :cdn_url, "#{String.trim_trailing(e, "/")}/#{b}")
+
+  defp default_cdn(%{provider: "local"} = p) do
+    base = Application.get_env(:sos_bharat, SosBharat.Media.Storage.Local, [])[:base_url]
+    Map.put(p, :cdn_url, "#{base}/media")
+  end
+
+  defp default_cdn(p), do: p
 
   defp errors(p) do
     url? = &(is_binary(&1) and String.match?(&1, ~r{^https?://[^\s/]+}))

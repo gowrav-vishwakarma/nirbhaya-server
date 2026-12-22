@@ -13,6 +13,7 @@ defmodule SosBharat.Media.Migration do
   alias SosBharat.Media.{Missing, Storage, StorageSettings}
 
   @progress_every 50
+  @stale_s 600
 
   # Every column that holds a storage key (absolute URLs are external and skipped).
   @keys_sql """
@@ -52,7 +53,15 @@ defmodule SosBharat.Media.Migration do
     end
   end
 
-  def running?, do: match?(%{"status" => "running"}, StorageSettings.migration())
+  @doc "Running, and heard from lately: one cut off by a restart doesn't block the next."
+  def running? do
+    with %{"status" => "running", "updated_at" => at} <- StorageSettings.migration(),
+         {:ok, at, _} <- DateTime.from_iso8601(to_string(at)) do
+      DateTime.diff(DateTime.utc_now(), at) < @stale_s
+    else
+      _ -> false
+    end
+  end
 
   @doc "Marks a migration as queued (so a second one is refused) and returns its state."
   def queue(from, to, actor) do
@@ -69,7 +78,7 @@ defmodule SosBharat.Media.Migration do
       "error" => nil
     }
 
-    StorageSettings.put_migration(state)
+    save(state)
     AuditLog.record(actor, "storage.migration_started", nil, %{from: from.name, to: to.name})
     state
   end
@@ -78,28 +87,41 @@ defmodule SosBharat.Media.Migration do
   def run(to_name, actor \\ :system) do
     with {:ok, from, to} <- check_for_run(to_name) do
       state = StorageSettings.migration() || queue(from, to, actor)
-      keys = referenced_keys()
-      state = save(%{state | "total" => length(keys)})
-      src = Storage.impl_for(from)
-      dst = Storage.impl_for(to)
-
-      {state, missing} =
-        keys
-        |> Enum.with_index(1)
-        |> Enum.reduce({state, []}, fn {key, i}, {st, missing} ->
-          {st, missing} =
-            case copy(src, dst, from, to, key) do
-              :ok -> {Map.update!(st, "copied", &(&1 + 1)), missing}
-              :missing -> {Map.update!(st, "missing", &(&1 + 1)), [key | missing]}
-              {:error, _} -> {Map.update!(st, "failed", &(&1 + 1)), missing}
-            end
-
-          if rem(i, @progress_every) == 0, do: {save(st), missing}, else: {st, missing}
-        end)
-
+      {state, missing} = copy_all(state, from, to, [])
       if missing != [], do: Missing.mark(missing, from.name)
       finish(state, from, to, actor)
     end
+  end
+
+  # Again until nothing is new: photos posted while copying must not be left behind.
+  defp copy_all(state, from, to, done, missing \\ []) do
+    case referenced_keys() -- done do
+      [] ->
+        {state, missing}
+
+      keys ->
+        state = save(%{state | "total" => (state["total"] || 0) + length(keys)})
+        {state, missing} = copy_keys(keys, state, missing, from, to)
+        copy_all(state, from, to, keys ++ done, missing)
+    end
+  end
+
+  defp copy_keys(keys, state, missing, from, to) do
+    src = Storage.impl_for(from)
+    dst = Storage.impl_for(to)
+
+    keys
+    |> Enum.with_index(1)
+    |> Enum.reduce({state, missing}, fn {key, i}, {st, missing} ->
+      {st, missing} =
+        case copy(src, dst, from, to, key) do
+          :ok -> {Map.update!(st, "copied", &(&1 + 1)), missing}
+          :missing -> {Map.update!(st, "missing", &(&1 + 1)), [key | missing]}
+          {:error, _} -> {Map.update!(st, "failed", &(&1 + 1)), missing}
+        end
+
+      if rem(i, @progress_every) == 0, do: {save(st), missing}, else: {st, missing}
+    end)
   end
 
   defp check_for_run(to_name) do
@@ -159,7 +181,7 @@ defmodule SosBharat.Media.Migration do
   end
 
   defp save(state) do
-    StorageSettings.put_migration(state)
+    StorageSettings.put_migration(Map.put(state, "updated_at", DateTime.utc_now()))
     state
   end
 end

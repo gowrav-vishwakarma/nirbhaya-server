@@ -1,0 +1,30 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "AWS": [
+          "*"
+        ]
+      },
+      "Action": [
+        "s3:GetObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::sosb-e2e/avatar/*",
+        "arn:aws:s3:::sosb-e2e/media/avatar/*",
+        "arn:aws:s3:::sosb-e2e/post/*",
+        "arn:aws:s3:::sosb-e2e/media/post/*",
+        "arn:aws:s3:::sosb-e2e/posts/*",
+        "arn:aws:s3:::sosb-e2e/media/posts/*",
+        "arn:aws:s3:::sosb-e2e/catalog/*",
+        "arn:aws:s3:::sosb-e2e/media/catalog/*",
+        "arn:aws:s3:::sosb-e2e/shop/*",
+        "arn:aws:s3:::sosb-e2e/media/shop/*",
+        "arn:aws:s3:::sosb-e2e/news/*",
+        "arn:aws:s3:::sosb-e2e/media/news/*"
+      ]
+    }
+  ]
+}

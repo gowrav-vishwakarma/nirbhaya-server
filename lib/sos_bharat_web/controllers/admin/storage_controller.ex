@@ -118,13 +118,20 @@ defmodule SosBharatWeb.Admin.StorageController do
 
     body = "sosbharat storage probe " <> Base.encode16(:crypto.strong_rand_bytes(8))
 
-    with {:put, :ok} <- {:put, impl.put_object(profile, key, body, "text/plain")},
-         {:get, {:ok, ^body, _ct}} <- {:get, impl.get_object(profile, key)},
+    with {:upload, :ok} <- {:upload, impl.put_object(profile, key, body, "text/plain")},
+         {:read, {:ok, ^body, _ct}} <- {:read, impl.get_object(profile, key)},
          {:delete, :ok} <- {:delete, impl.delete_object(profile, key)} do
       %{ok: true, steps: ["upload", "read", "delete"]}
     else
-      {:get, {:ok, _other, _}} -> %{ok: false, failed_step: "read", detail: "content differs"}
-      {step, error} -> %{ok: false, failed_step: to_string(step), detail: inspect(error)}
+      {step, error} -> %{ok: false, failed_step: to_string(step), detail: explain(error)}
     end
   end
+
+  defp explain({:ok, _other, _}), do: "the file came back different"
+  defp explain({:error, {:http, 403}}), do: "access denied, check the keys and their permissions"
+  defp explain({:error, {:http, 404}}), do: "the bucket was not found"
+  defp explain({:error, {:http, s}}), do: "the storage answered #{s}"
+  defp explain({:error, :not_found}), do: "the file was not there, or may not be read"
+  defp explain({:error, %{reason: r}}), do: "the storage can't be reached (#{inspect(r)})"
+  defp explain({:error, reason}), do: inspect(reason)
 end

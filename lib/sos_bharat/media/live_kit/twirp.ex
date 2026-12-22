@@ -22,8 +22,13 @@ defmodule SosBharat.Media.LiveKit.Twirp do
 
   @impl true
   def start_egress(room, filepath) do
-    s3 = Application.fetch_env!(:sos_bharat, SosBharat.Media.Storage.S3)
+    case SosBharat.Media.StorageSettings.current() do
+      %{provider: "s3"} = s3 -> start_egress(room, filepath, s3)
+      _ -> {:error, :recording_needs_s3_storage}
+    end
+  end
 
+  defp start_egress(room, filepath, s3) do
     body = %{
       room_name: room,
       layout: "speaker",

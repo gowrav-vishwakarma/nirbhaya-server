@@ -9,7 +9,9 @@ pushed with the code.
 - **When:** 2026-12-22.
 - **Done:** item 1 of [status.md](status.md) "Next": posts and photos tested with the real app and
   server; admin fixes (responder opens the right user, Back returns to where you were).
-- **Next:** item 2, storage with MinIO.
+- **Done:** item 2, storage: admin switches between server disk and S3, files are moved, photos
+  load from either (`frontend-v3/e2e/storage.spec.mjs`, `admin-v3/test/e2e/storage.spec.ts`).
+- **Next:** item 3, shops and orders.
 - **Before switching computers:** run `git status` and `git log origin/v3..v3` in all three
   projects; anything shown is only on that computer until it is pushed.
 
@@ -78,10 +80,10 @@ images on disk.
 | Admin + real test server | see `admin-v3/README.md` (`E2E_TARGET=real`) | ~2 min |
 
 The real test server is a separate Docker stack: `backend-v3/bin/e2e up | reset | down`
-(API :4104, DB :55441, fixed test passwords only). `bin/e2e reset` gives clean test data; do it
+(API :4104, DB :55441, MinIO :59000, fixed test passwords only). `bin/e2e reset` gives clean test data; do it
 when tests that scroll the feed get slow from leftovers.
 
-Ports in use: 4100 dev API, 9100 admin, 9101 app, 4104 test API, 9104 test app, 55440/55441
+Ports in use: 4100 dev API, 9100 admin, 9101 app, 4104 test API, 9104 test app, 59000 test MinIO, 55440/55441
 databases, 7880 LiveKit, 3478 coturn.
 
 ## How we work

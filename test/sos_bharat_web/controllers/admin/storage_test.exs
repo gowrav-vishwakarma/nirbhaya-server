@@ -119,6 +119,16 @@ defmodule SosBharatWeb.Admin.StorageTest do
     end
   end
 
+  test "without a CDN address files are read from the bucket or this server", %{ca: ca} do
+    cdn = fn params ->
+      body = ca |> put(~p"/api/v1/admin/storage", params) |> json_response(200)
+      Enum.find(body["profiles"], &(&1["name"] == params["name"]))["cdn_url"]
+    end
+
+    assert cdn.(Map.put(@s3, "cdn_url", nil)) == "https://blr1.digitaloceanspaces.com/sos-media"
+    assert cdn.(%{"name" => "disk", "provider" => "local"}) =~ ~r{^http.+/media$}
+  end
+
   describe "test connection" do
     test "uploads, reads back and deletes a probe", %{ca: ca, reader: reader} do
       expect(SosBharat.StorageMock, :put_object, fn %{
@@ -150,7 +160,8 @@ defmodule SosBharatWeb.Admin.StorageTest do
       body =
         ca |> post(~p"/api/v1/admin/storage/test", @s3) |> problem(422, "storage_test_failed")
 
-      assert body["detail"] =~ "put failed"
+      assert body["detail"] ==
+               "upload failed: access denied, check the keys and their permissions"
 
       reader |> post(~p"/api/v1/admin/storage/test", @s3) |> problem(403)
       assert [_, _] = Repo.all(from a in AuditLog, where: a.action == "storage.tested")
@@ -212,6 +223,35 @@ defmodule SosBharatWeb.Admin.StorageTest do
 
       ca |> post(~p"/api/v1/admin/storage/migrate", %{to: "spaces"}) |> problem(422)
       ca |> post(~p"/api/v1/admin/storage/migrate", %{to: "nope"}) |> problem(422)
+    end
+
+    test "photos posted while copying are copied too", %{ca: ca} do
+      parent = self()
+      late = user(name: "Late")
+
+      stub(SosBharat.StorageMock, :get_object, fn _, key ->
+        if key == "avatar/1/a.webp" do
+          Repo.update!(Ecto.Changeset.change(late, avatar_key: "avatar/2/late.webp"))
+        end
+
+        {:ok, "x", "image/webp"}
+      end)
+
+      stub(SosBharat.StorageMock, :put_object, fn _, key, _, _ ->
+        send(parent, {:copied, key})
+        :ok
+      end)
+
+      ca |> post(~p"/api/v1/admin/storage/migrate", %{to: "spaces"}) |> json_response(202)
+      assert :ok = perform_job(MediaMigrate, %{"to" => "spaces"})
+      assert_received {:copied, "avatar/2/late.webp"}
+      assert %{"status" => "done", "total" => 4, "copied" => 4} = StorageSettings.migration()
+    end
+
+    test "a migration cut off by a restart doesn't block a new one", %{ca: ca} do
+      old = DateTime.add(DateTime.utc_now(), -3600)
+      StorageSettings.put_migration(%{"status" => "running", "updated_at" => old})
+      ca |> post(~p"/api/v1/admin/storage/migrate", %{to: "spaces"}) |> json_response(202)
     end
 
     test "a failed copy doesn't switch", %{ca: ca} do

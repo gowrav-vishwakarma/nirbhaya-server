@@ -45,13 +45,12 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 | Shops hide/restore, orders | ✅ | |
 | News, config, roles | ✅ | |
 | Area admins / responders / observers scoped to an area | partly | roles ✅; area limits not tested real |
-| Storage settings (local / S3), test connection, migrate media | ❌ | **Next**: MinIO in the test stack |
+| Storage settings (local / S3), test connection, move media | ✅ | tested with MinIO, not yet with a real cloud bucket or CDN. SOS recording to S3 not tested real |
 
 ## Next (in order)
 
 1. ~~Posts and photos real test~~ done 2026-12-22.
-2. **Storage**: MinIO in the e2e stack; real test: admin adds an S3 profile, tests it, migrates
-   existing photos, new photos are saved to and shown from MinIO, then back to local.
+2. ~~Storage with MinIO~~ done 2026-12-22 (admin screen rebuilt: it did not work with the real server).
 3. **Shops and orders** real test (owner sets up shop + catalog; neighbour searches, orders; owner
    sees the order).
 4. **Check-in and safe trip** real test.

@@ -140,6 +140,9 @@ releases are slow. So:
   that runs it as an Oban job with progress) copies every referenced key from the current storage to the new one, then
   switches. When an object is missing (e.g. the old bucket was already deleted), the API returns
   `null` for that image, so the app shows a neutral placeholder instead of a broken image.
+- **What a bucket needs**: public read on the photo folders only (`avatar`, `post`, `catalog`, `shop`, under the prefix if one is
+  set), never on `sos_recording`; CORS allowing `PUT` and `GET` from the web app's address. Example policy:
+  `infra/minio-policy.json`. SOS recordings need S3 storage; with `local` they are not made.
 - **The cheapest option**: `local` storage on the same VPS disk (with nginx caching headers), which needs no paid
   bucket at all. Switch to S3 or a CDN later from admin, with migration.
 - The admin web app reads socket, tile and CDN settings from `/config` too, and its Content-Security-Policy allows
