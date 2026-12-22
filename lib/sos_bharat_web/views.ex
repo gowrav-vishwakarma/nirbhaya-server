@@ -73,7 +73,8 @@ defmodule SosBharatWeb.Views do
   def user_card(nil), do: nil
 
   def user_card(u) when is_map(u) do
-    id = Map.get(u, :id) || Map.get(u, :user_id)
+    # user_id first: a joined row (a responder, a moderator) has its own id as well.
+    id = Map.get(u, :user_id) || Map.get(u, :id)
 
     %{
       id: id,

@@ -56,6 +56,46 @@ defmodule SosBharatWeb.CommunityControllerTest do
     conn |> get(~p"/api/v1/posts/#{p["id"]}") |> problem(404)
   end
 
+  test "editing keeps the photos named in media_urls and adds new ones after them", %{ca: ca} do
+    upload = fn ->
+      ca
+      |> post(~p"/api/v1/uploads", %{purpose: "post", content_type: "image/jpeg", size: 2000})
+      |> json_response(201)
+      |> Map.fetch!("upload_id")
+    end
+
+    video = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+
+    p =
+      ca
+      |> post(
+        ~p"/api/v1/posts",
+        post_params(%{upload_ids: [upload.(), upload.()], video_url: video})
+      )
+      |> json_response(201)
+
+    assert [one, two] = p["media_urls"]
+    edit = fn params -> ca |> patch(~p"/api/v1/posts/#{p["id"]}", params) end
+
+    # Only the text changes: photos and video stay.
+    same = edit.(%{title: "Fixed", media_urls: [one, two], upload_ids: []}) |> json_response(200)
+    assert same["media_urls"] == [one, two]
+    assert same["video_url"]
+
+    # First photo and the video removed, one photo added.
+    changed =
+      edit.(%{media_urls: [two], upload_ids: [upload.()], video_url: nil}) |> json_response(200)
+
+    assert [^two, three] = changed["media_urls"]
+    refute three in [one, two]
+    assert changed["video_url"] == nil
+
+    # Someone else's address can't be added, and four is the most.
+    foreign = edit.(%{media_urls: [two, "https://evil.example/x.jpg"]}) |> json_response(200)
+    assert foreign["media_urls"] == [two]
+    edit.(%{media_urls: [two], upload_ids: for(_ <- 1..4, do: upload.())}) |> problem(422)
+  end
+
   test "422 and business posts need a business", %{ca: ca} do
     ca
     |> post(~p"/api/v1/posts", post_params(%{title: String.duplicate("x", 201)}))

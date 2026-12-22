@@ -13,7 +13,11 @@ defmodule SosBharatWeb.PostController do
   end
 
   defp viewer_flags(conn, post),
-    do: %{liked: Community.liked?(me(conn), post), going: Community.going?(me(conn), post)}
+    do: %{
+      liked: Community.liked?(me(conn), post),
+      going: Community.going?(me(conn), post),
+      top_comment: Community.top_comment(post)
+    }
 
   # GET /posts/categories?kind=job|help (public). Inactive ones stay listed so old posts keep a label.
   def categories(conn, params) do

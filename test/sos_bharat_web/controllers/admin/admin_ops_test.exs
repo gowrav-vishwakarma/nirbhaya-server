@@ -49,6 +49,26 @@ defmodule SosBharatWeb.Admin.OpsTest do
     assert_enqueued(worker: SosBharat.Accounts.Workers.PurgeDeletedUsers)
   end
 
+  test "SOS detail: a responder's card is the user, not the responder row", %{sup: sup} do
+    helper = user(name: "Asha Sharma")
+    e = sos_event(user())
+
+    # Its own id is never the user's.
+    r =
+      Repo.insert!(%SosBharat.Safety.Responder{
+        id: helper.id + 1_000_000,
+        sos_event_id: e.id,
+        user_id: helper.id,
+        status: "accepted",
+        accepted_at: DateTime.utc_now()
+      })
+
+    d = sup |> get(~p"/api/v1/admin/sos-events/#{e.id}") |> json_response(200)
+    assert [%{"id" => rid, "user_id" => uid, "user" => card}] = d["responders"]
+    assert {rid, uid, card["id"]} == {r.id, helper.id, helper.id}
+    assert card["display_name"] == "Asha S."
+  end
+
   test "SOS: list, detail, observer token, resolve; audited", %{sup: sup} do
     owner = user()
     e = sos_event(owner)

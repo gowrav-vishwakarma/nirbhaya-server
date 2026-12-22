@@ -1406,6 +1406,7 @@ defmodule SosBharat.Safety.Sos do
       escalation_level: e.escalation_level,
       escalate_at: e.escalate_at
     })
+
     broadcast(e, "counts", %{informed: e.informed_count, accepted: e.accepted_count})
   end
 

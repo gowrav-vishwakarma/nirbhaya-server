@@ -1,0 +1,92 @@
+# Handover: continuing on another computer
+
+Read this first when picking up the work somewhere else, then [status.md](status.md) for what is
+done and what is next. Both files are kept up to date at the end of every working session and
+pushed with the code.
+
+## Last session
+
+- **When:** 2026-12-22.
+- **Done:** item 1 of [status.md](status.md) "Next": posts and photos tested with the real app and
+  server; admin fixes (responder opens the right user, Back returns to where you were).
+- **Next:** item 2, storage with MinIO.
+- **Before switching computers:** run `git status` and `git log origin/v3..v3` in all three
+  projects; anything shown is only on that computer until it is pushed.
+
+## The three projects
+
+All on GitHub, branch **`v3`** (the old v2 code is on other branches; never force-push).
+
+| Folder | What | Run |
+|---|---|---|
+| `backend-v3` | Elixir/Phoenix API, PostgreSQL + PostGIS | see its README |
+| `frontend-v3` | Flutter app (Android, iOS, web/PWA) | see below |
+| `admin-v3` | Vue 3 + Quasar admin | see below |
+
+Put them side by side in one folder (e.g. `~/Development/sosbharat/`). Some scripts find each
+other by that layout (`frontend-v3/e2e/run` looks for `../../backend-v3`).
+
+## Set up a new computer
+
+Needs: Docker, git, Node 24, Flutter 3.47 (stable), Google Chrome. Elixir is not needed: the
+backend runs `mix` inside Docker (`bin/mix`).
+
+```sh
+git clone -b v3 <backend repo> backend-v3
+git clone -b v3 <app repo> frontend-v3
+git clone -b v3 <admin repo> admin-v3
+
+# Backend, dev server on :4100 (dev data: phones +919999900001..05, OTP 123456)
+cd backend-v3
+docker compose -f infra/docker-compose.yml up -d
+bin/mix setup
+PORT=4100 bin/mix phx.server
+
+# Admin on :9100
+cd ../admin-v3 && npm ci
+VITE_API_BASE_URL=http://localhost:4100/api/v1 npm run dev
+
+# App in the browser on :9101
+cd ../frontend-v3 && flutter pub get
+flutter run -d web-server --web-port 9101 --dart-define=API_BASE_URL=http://localhost:4100/api/v1
+```
+
+Dev and tests need **no secrets**: they use built-in dev values, log SMS and push, and store
+images on disk.
+
+## Secrets (never in git)
+
+| What | Where it lives | Needed for |
+|---|---|---|
+| `backend-v3/.env` (Firebase server key, SMS gateway, S3, news API, settings key) | the computer it was made on + the backup folder | real push, real SMS, real S3. Not needed for dev or tests |
+| Play Store upload keystore + its passwords | `_private-backup-2026-12-21/frontend-app-v2/secrets/` (**only copy**) | signing Android releases |
+
+- Carry them between computers yourself (USB stick or a password manager), never by git, chat
+  or email. Keep a second copy of the keystore off both computers.
+- Never delete `_private-backup-2026-12-21`.
+- `google-services.json` and `GoogleService-Info.plist` are in the app repo on purpose (Firebase
+  app config, not secrets).
+
+## Tests
+
+| What | Command | Time |
+|---|---|---|
+| Backend | `cd backend-v3 && MIX_ENV=test bin/mix test` | ~10 s |
+| App (fake server) | `cd frontend-v3 && flutter test` | ~1 min |
+| Admin | `cd admin-v3 && npx vitest run` | ~30 s |
+| App + real test server | `cd frontend-v3 && e2e/run` (`--headed` to watch, `SKIP_BUILD=1` to skip builds) | ~5 min |
+| Admin + real test server | see `admin-v3/README.md` (`E2E_TARGET=real`) | ~2 min |
+
+The real test server is a separate Docker stack: `backend-v3/bin/e2e up | reset | down`
+(API :4104, DB :55441, fixed test passwords only). `bin/e2e reset` gives clean test data; do it
+when tests that scroll the feed get slow from leftovers.
+
+Ports in use: 4100 dev API, 9100 admin, 9101 app, 4104 test API, 9104 test app, 55440/55441
+databases, 7880 LiveKit, 3478 coturn.
+
+## How we work
+
+- One step at a time from [status.md](status.md), in the main session, shown as we go.
+- Free/open-source only; no new phone permissions; PWA-ready always; quiet design.
+- Commit and push only when asked; check staged files for secrets first.
+- End of every session: update "Last session" above and [status.md](status.md), then push.

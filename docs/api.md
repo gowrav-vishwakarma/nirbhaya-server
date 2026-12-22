@@ -214,7 +214,7 @@ All tables have `inserted_at`, `updated_at` (utc_datetime_usec) unless noted. `g
 | GET | `/posts/{id}` | public (share link) |
 | GET | `/users/{id}/posts` | cursor |
 | POST | `/posts` | `{kind, title, body, upload_ids[≤4], video_url?, lat, lng, place_id?, show_location, tags?, details?}`; daily_post_limit enforced (429 + `code: daily_limit`). Business kind needs an active shop (§5). Typed kinds need `details` and must be enabled (§3a). |
-| PATCH/DELETE | `/posts/{id}` | owner (admin can hide) |
+| PATCH/DELETE | `/posts/{id}` | owner (admin can hide). Photos on PATCH: `media_urls` = the ones to keep, `upload_ids` = new ones after them (≤ 4 together); leave both out to change nothing. `video_url: null` removes the video. |
 | PUT/DELETE | `/posts/{id}/like` | idempotent; daily like limit |
 | PUT/DELETE | `/posts/{id}/rsvp` | events only: "I'm going". Idempotent → `{going, rsvp_count}`; keeps `details.rsvp_count` in step. 409 `event_full` at `details.capacity`; 422 `event_over` once it ended. `GET /posts/{id}` also returns `going`. |
 | GET | `/posts/{id}/likes` | cursor, user summaries |

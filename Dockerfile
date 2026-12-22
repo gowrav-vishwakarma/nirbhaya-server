@@ -40,6 +40,8 @@ WORKDIR /app
 COPY --from=build --chown=ubuntu:ubuntu /out /app
 ARG GIT_SHA=unknown
 LABEL org.opencontainers.image.title="sosbharat-api" org.opencontainers.image.revision="${GIT_SHA}"
+# Local storage (STORAGE=local): a volume mounted here is writable by the app user.
+RUN install -d -o ubuntu -g ubuntu /tmp/uploads
 USER ubuntu
 ENV PHX_SERVER=true PORT=4100 RELEASE_TMP=/tmp
 EXPOSE 4100

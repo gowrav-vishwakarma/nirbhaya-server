@@ -212,6 +212,10 @@ defmodule SosBharat.Community do
     |> MapSet.new()
   end
 
+  @doc "The comment shown under the post in the feed, or nil."
+  def top_comment(%Post{comments_count: 0}), do: nil
+  def top_comment(%Post{id: id}), do: top_comments([id])[id]
+
   # The feed card's comment preview: per post, the most liked top-level comment (newest on a
   # tie). One DISTINCT ON query for the page, only for posts that have comments.
   defp top_comments([]), do: %{}
@@ -586,6 +590,17 @@ defmodule SosBharat.Community do
   end
 
   defp typed_update(_user, _post, _params), do: {:ok, %{}}
+
+  # `media_urls` are the photos to keep (as the API returned them); new uploads go after them.
+  defp maybe_media(user, post, %{"media_urls" => urls} = params) when is_list(urls) do
+    kept = Enum.filter(post.media_keys || [], &(Media.Storage.url(&1) in urls))
+
+    with {:ok, added} <- media_keys(user, params["upload_ids"]) do
+      if length(kept ++ added) <= 4,
+        do: {:ok, kept ++ added},
+        else: {:error, {:validation, %{upload_ids: ["at most 4 images"]}}}
+    end
+  end
 
   defp maybe_media(user, _post, %{"upload_ids" => ids}), do: media_keys(user, ids)
   defp maybe_media(_user, post, _), do: {:ok, post.media_keys}

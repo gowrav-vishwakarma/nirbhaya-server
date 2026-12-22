@@ -1,0 +1,73 @@
+# v3 status and plan
+
+One list of what exists, how it is tested, and what is left. Update it when a row changes.
+Work goes top to bottom through "Next"; nothing outside this list unless it is added here first.
+
+**Test levels**
+- **Real**: the real app (or admin) in a browser against the real test server (`frontend-v3/e2e/run`,
+  admin `E2E_TARGET=real`), several people at once where it matters.
+- **Unit**: server tests (`bin/mix test`) and app widget tests on the built-in fake server only.
+- **Phone**: checked on a real Android/iOS phone. Nothing is yet.
+
+## Features
+
+| Feature | Real | Unit | Notes / known gaps |
+|---|---|---|---|
+| Sign in (OTP), sign out | ✅ every real test signs in | ✅ | SMS gateway itself not tested (test server only logs SMS) |
+| SOS: raise, countdown, contacts alerted, volunteers, accept, live video/audio, "I am safe", rating | ✅ `live.spec` | ✅ | Push with the app closed not tested (needs a phone). 45 s call timeout and a really failing camera not tested |
+| Raise SOS for someone (trusted contact) | ✅ `live.spec` | ✅ | |
+| Calls (audio, video, decline, hang up, two devices) | ✅ `live.spec` | ✅ | |
+| Posts: photos, carousel, like, comment, reply, edit, report, delete | ✅ `posts.spec` | ✅ | |
+| Post categories: help, job, buy & sell, looking for, shop offer, event | ✅ `posts.spec` | ✅ | |
+| Contact button (Call / WhatsApp), mark as done, filters | ✅ `posts.spec` | ✅ | WhatsApp/phone apps themselves not opened in tests |
+| YouTube posts | ✅ `posts.spec` | ✅ | |
+| Shops: set up, catalog, photos, product search | ❌ | ✅ | **Next** |
+| Cart and orders (WhatsApp order, shop accepts/rejects) | ❌ | ✅ | **Next** |
+| Daily check-in | ❌ | ✅ | reminders are local notifications only (no new permission) |
+| Safe trip | ❌ | ✅ | |
+| Emergency contacts, invite, trust settings | partly (seeded) | ✅ | adding/removing contacts in the app not tested real |
+| Profile, avatar, places, volunteering | ❌ | ✅ | |
+| Neighbourhood home, near-you strip | ❌ | ✅ | |
+| News | ❌ | ✅ | admin side ✅ real |
+| Search (posts, shops, products) | ❌ | ✅ | |
+| Community moderators (hold, mute, remove comment) | ❌ | ✅ | |
+| Alerts list, unread count | partly (SOS) | ✅ | |
+| Languages (English, Hindi, Gujarati) | ❌ | ✅ goldens | |
+
+## Admin
+
+| Area | Real | Notes |
+|---|---|---|
+| Login, TOTP | ✅ | |
+| Live SOS, SOS history, responders → user, Back | ✅ | |
+| Users block/unblock, phone reveal with reason | ✅ (block) | reveal audit not tested real |
+| Posts hide/restore, review queue, categories | ✅ | |
+| Shops hide/restore, orders | ✅ | |
+| News, config, roles | ✅ | |
+| Area admins / responders / observers scoped to an area | partly | roles ✅; area limits not tested real |
+| Storage settings (local / S3), test connection, migrate media | ❌ | **Next**: MinIO in the test stack |
+
+## Next (in order)
+
+1. ~~Posts and photos real test~~ done 2026-12-22.
+2. **Storage**: MinIO in the e2e stack; real test: admin adds an S3 profile, tests it, migrates
+   existing photos, new photos are saved to and shown from MinIO, then back to local.
+3. **Shops and orders** real test (owner sets up shop + catalog; neighbour searches, orders; owner
+   sees the order).
+4. **Check-in and safe trip** real test.
+5. **Contacts, profile, places, volunteering** real test.
+6. **News, search, moderation, alerts** real test.
+7. **OpenAPI** file as the source of truth + contract tests (app's 20 skipped tests).
+8. **PWA**: install, offline shell, web push where the browser allows.
+9. **Release**: Android signing with the existing Play Store keystore (from
+   `_private-backup-2026-12-21`), iOS build, real phones (push with app closed), store update.
+
+## Outside the code
+
+- DLT SMS templates (needed for OTP in production and SOS SMS to contacts without the app).
+- Keep a second copy of the Play Store keystore off this computer.
+
+## Not doing (decided)
+
+No "I'm interested" flow, no OCR, no in-app chat (BizChat link), no new phone permissions, no
+audio cues, no v2 data import, civic features wait for v3.4.
