@@ -1181,7 +1181,7 @@ shop's WhatsApp, or **"Chat on BizChat"** (a deep link to our separate BizChat a
   - emergency numbers
   - "My family": the people who trust me, with today's check-in and Call (hidden when nobody does)
   - emergency contacts
-  - a compact "Near you today" strip: a few posts and shops, with a "See all" link that opens Community.
+  - "Near you today" strip: hidden since 2026-12-22 for privacy (app: `showNearYou`)
 - **Community**:
   - one feed; icons at the top: new post (+), search, filter (All · Events · Jobs · Help · Buy & sell · Offers · Looking for · Shops,
     and categories); an active filter shows as one chip that clears it

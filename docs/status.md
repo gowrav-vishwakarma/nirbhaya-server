@@ -27,7 +27,6 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 | Safe trip: share, follow live, more time, "Are you OK?", late alert, arrive, end, Send SOS | ✅ `care.spec` | ✅ | Family finds open trips on the home (`GET /trips/shared`), without the push. Push itself and screen-on need a phone |
 | Emergency contacts: by SOS ID or phone, accept, decline, trust, primary, remove | ✅ `account.spec` | ✅ | Someone who accepted has no way in the app to step back later (the server allows it). Sharing the invite and scanning a QR code need a phone |
 | Profile, photo, language, SOS ID, volunteer places, nearby volunteers, delete and keep account, sign out | ✅ `account.spec` | ✅ | First sign-up of a new number (onboarding) not tested real |
-| Neighbourhood home, near-you strip | ❌ | ✅ | |
 | News: filters, categories, paging, languages, article, shared link | ✅ `news.spec` | ✅ | admin side ✅ real. The phone's share sheet and the live RSS import not tested real |
 | Search (products, shops, posts), typeahead, recent | ✅ `search.spec` | ✅ `search_real_life_test.exs`: 286 real-life queries | Words come from `priv/search_words.txt` + Admin > Search synonyms. No log of searches that found nothing yet. English and Hinglish are strongest; Hindi and Gujarati words outside the list match only if they sound like the title |
 | Community moderators (hold, mute, remove comment) | ✅ | ✅ | `moderation.spec.mjs`; not on the real server: automatic promotion, nominations, the daily limit |
@@ -57,12 +56,15 @@ passed. Its name was not captured. If it happens again, save the output.
 3. ~~Shops and orders real test~~ done 2026-12-22; owner screens added to the device sweep.
 4. ~~Check-in and safe trip real test~~ done 2026-12-22; added to the device sweep.
 5. ~~Contacts, profile, places, volunteering real test~~ done 2026-12-22; sheets and dialogs added to the device sweep.
-6. **News, search, moderation, alerts** real test. News and search done 2026-12-22 (search rebuilt for how people
-   really type), community moderators and alerts list too. Left: neighbourhood home.
-7. **OpenAPI** file as the source of truth + contract tests (app's 20 skipped tests).
-8. **PWA**: install, offline shell, web push where the browser allows. The web host must serve the app's start page
+6. ~~News, search, moderation, alerts real test~~ done 2026-12-22. News and search done 2026-12-22 (search rebuilt for how people
+   really type), community moderators and alerts list too. ~~Neighbourhood home~~ hidden, see "Not doing".
+7. **Server size test** (asked for 2026-12-22): the whole server (API, database, LiveKit, coturn) in a box limited
+   like a DigitalOcean droplet (2 CPU / 2 GB and 4 CPU / 4 GB), with app traffic, SOS broadcasts and live calls, to
+   choose the MVP server.
+8. **OpenAPI** file as the source of truth + contract tests (app's 20 skipped tests).
+9. **PWA**: install, offline shell, web push where the browser allows. The web host must serve the app's start page
    for every address (shared links like `/news/12`), as `frontend-v3/e2e/web.mjs` does.
-9. **Release**: Android signing with the existing Play Store keystore (from
+10. **Release**: Android signing with the existing Play Store keystore (from
    `_private-backup-2026-12-21`), iOS build, real phones (push with app closed), store update.
 
 ## Outside the code
@@ -74,3 +76,8 @@ passed. Its name was not captured. If it happens again, save the output.
 
 No "I'm interested" flow, no OCR, no in-app chat (BizChat link), no new phone permissions, no
 audio cues, no v2 data import, civic features wait for v3.4.
+
+No neighbourhood section on the SOS tab ("Near you today" hidden 2026-12-22, privacy; code kept, `showNearYou` in
+`near_you_strip.dart`; test it on the real server before showing it): neighbours are
+involved only when there is an SOS; everything people want to share goes in Community. "Nearby volunteers" stays: a radar
+and a count, no map, no names (it gives trust).
