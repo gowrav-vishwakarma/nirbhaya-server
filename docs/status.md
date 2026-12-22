@@ -58,9 +58,8 @@ passed. Its name was not captured. If it happens again, save the output.
 5. ~~Contacts, profile, places, volunteering real test~~ done 2026-12-22; sheets and dialogs added to the device sweep.
 6. ~~News, search, moderation, alerts real test~~ done 2026-12-22. News and search done 2026-12-22 (search rebuilt for how people
    really type), community moderators and alerts list too. ~~Neighbourhood home~~ hidden, see "Not doing".
-7. **Server size test** (asked for 2026-12-22): the whole server (API, database, LiveKit, coturn) in a box limited
-   like a DigitalOcean droplet (2 CPU / 2 GB and 4 CPU / 4 GB), with app traffic, SOS broadcasts and live calls, to
-   choose the MVP server.
+7. ~~Server size test~~ done 2026-12-22, see [server-size.md](server-size.md) (`bin/sizetest`). The feed is 5 times
+   faster as a result. Two production settings were fixed; `RATE_OTP_PER_IP` is to be decided before going live.
 8. **OpenAPI** file as the source of truth + contract tests (app's 20 skipped tests).
 9. **PWA**: install, offline shell, web push where the browser allows. The web host must serve the app's start page
    for every address (shared links like `/news/12`), as `frontend-v3/e2e/web.mjs` does.

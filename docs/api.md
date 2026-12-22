@@ -579,7 +579,7 @@ created in the last 7 days.
   category, description) instead of `ILIKE` on name/description.
 - Feed: ranking is computed over a bounded candidate set, not every post in 1000 km. The set is the union of:
   - the newest 600 matching posts of the last 30 days within the radius;
-  - the newest 400 matching posts within 15 km, any age.
+  - the newest 400 matching posts within 15 km, any age (without `q` or `category`: from the newest 40 of each ~5 km area).
 
   A busy metro can't crowd out the neighbourhood, and older posts (whose v2 score is near its floor anyway) only
   come from nearby. Same score, same cursor.

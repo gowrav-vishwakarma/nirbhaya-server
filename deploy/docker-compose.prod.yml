@@ -54,8 +54,9 @@ services:
       - -n
       - --log-file=stdout
       - --listening-port=3478
-      - --min-port=49160
-      - --max-port=49200
+      # One relayed call takes 2 or more ports. Below LiveKit's 50000-60000; open them in the firewall.
+      - --min-port=40000
+      - --max-port=49999
       - --use-auth-secret
       - --static-auth-secret=${TURN_SECRET:?set TURN_SECRET}
       - --realm=sosbharat.com

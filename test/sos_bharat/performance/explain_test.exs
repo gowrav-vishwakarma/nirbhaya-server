@@ -87,9 +87,12 @@ defmodule SosBharat.Performance.ExplainTest do
     stats = Neighbourhood.stat_queries(cells, DateTime.add(now, -7 * 86_400))
 
     cases = [
-      {"feed", fn -> Explain.nodes(Community.feed_sql(), feed) end,
-       [~w(posts_active_recent_index posts_active_geo_index)]},
-      {"feed search", fn -> Explain.nodes(Community.feed_sql(), feed_q) end,
+      {"feed",
+       fn ->
+         areas = SosBharat.Geo.Cell.within(@lat, @lng, 15_000, 5)
+         Explain.nodes(Community.feed_sql(), feed ++ [areas])
+       end, [~w(posts_active_area_index)]},
+      {"feed search", fn -> Explain.nodes(Community.feed_filtered_sql(), feed_q) end,
        [~w(posts_active_recent_index posts_active_geo_index posts_search_index)]},
       {"neighbourhood sections",
        fn ->

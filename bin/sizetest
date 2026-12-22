@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# How big a server do we need? The whole server (API, database, LiveKit, coturn, nginx) in one box
+# limited like a droplet; the test users run outside it. Uses a copy of sosbharat_bench.
+#
+#   bin/sizetest up <cores> <GB> [speed]   box with e.g. 2 cores, 2 GB. speed 0.5 = each core gives half its time,
+#                                          because this computer's cores are faster than a droplet's
+#   bin/sizetest app <people> [secs] [sos per minute]        people with the app open
+#   bin/sizetest live <broadcasts> <viewers each> [secs]     SOS video broadcasts through LiveKit
+#   bin/sizetest group <calls> <people each> [secs]          group video calls through LiveKit, everyone sees everyone
+#   bin/sizetest calls <calls> [secs]                        video calls relayed by coturn
+#   bin/sizetest usage <secs>                                CPU, memory and network of the box
+#   bin/sizetest uplive <cores> <GB> [speed]   (with SIZE_BOX=sosb-size-live) a second server: only LiveKit and coturn
+#   bin/sizetest down                                        removes the box and its data
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"; KIT="$ROOT/infra/sizetest"
+BOX="${SIZE_BOX:-sosb-size}"; VOL="$BOX-docker"; LABEL="${LABEL:-live}"; WORK="${SIZETEST_DIR:-${TMPDIR:-/tmp}/sosb-sizetest}"; mkdir -p "$WORK"
+IMAGES=(sosbharat-api:e2e livekit/livekit-server:latest coturn/coturn:latest postgis/postgis:17-3.5 nginx:alpine)
+USERS_CPUS="${USERS_CPUS:-8-31}"; FIRST="${FIRST_CPU:-0}"
+ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $BOX; }
+inbox() { docker exec -i $BOX "$@"; }
+
+box() {
+  local cores=$1 gb=$2 speed=${3:-1}
+  docker rm -fv "$BOX" >/dev/null 2>&1 || true
+  docker run -d --name $BOX --privileged --cpuset-cpus "$FIRST-$((FIRST+cores-1))" --cpus "$(awk "BEGIN{print $cores*$speed}")" \
+    --memory "${gb}g" --memory-swap "${gb}g" --ulimit nofile=65536:65536 -e DOCKER_TLS_CERTDIR= \
+    -v $VOL:/var/lib/docker docker:29-dind >/dev/null
+  until inbox docker info >/dev/null 2>&1; do sleep 1; done
+  for i in "${IMAGES[@]}"; do inbox docker image inspect "$i" >/dev/null 2>&1 || docker save "$i" | inbox docker load; done
+  if [ ! -f "$WORK/tls/key.pem" ]; then
+    mkdir -p "$WORK/tls"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost -keyout "$WORK/tls/key.pem" -out "$WORK/tls/cert.pem" 2>/dev/null
+  fi
+  docker cp -q "$KIT" $BOX:/kit; docker cp -q "$WORK/tls" $BOX:/kit/tls
+}
+
+uplive() {
+  box "$@"
+  inbox docker compose -f /kit/compose.yml up -d --no-deps livekit coturn 2>&1 | tail -1
+  until curl -fs "http://$(ip):7880" >/dev/null 2>&1; do sleep 1; done
+  echo "live server ready: $1 cores x ${3:-1}, $2 GB at $(ip)"
+}
+
+up() {
+  local cores=$1 gb=$2 speed=${3:-1}
+  box "$@"
+  local dc=(docker compose -f /kit/compose.yml)
+  inbox "${dc[@]}" up -d --force-recreate db 2>&1 | tail -1
+  until inbox "${dc[@]}" exec -T db pg_isready -h localhost -U sosbharat >/dev/null 2>&1; do sleep 1; done
+  if ! inbox "${dc[@]}" exec -T db psql -U sosbharat -Atc "select 1 from users limit 1" 2>/dev/null | grep -q 1; then
+    docker exec sosbharat-v3-db-1 pg_dump -U sosbharat -Fc -Z1 sosbharat_bench |
+      inbox "${dc[@]}" exec -T db pg_restore -U sosbharat -d sosbharat --no-owner 2>&1 | tail -3 || true
+    inbox "${dc[@]}" exec -T db psql -U sosbharat -qc "vacuum analyze"
+  fi
+  inbox "${dc[@]}" run --rm -T api /app/bin/migrate >/dev/null
+  inbox "${dc[@]}" up -d 2>&1 | tail -1
+  until curl -fsk "https://$(ip)/health/ready" >/dev/null 2>&1; do sleep 1; done
+  inbox "${dc[@]}" exec -T api /app/bin/sos_bharat rpc '
+    import Ecto.Query
+    ids = SosBharat.Repo.all(from u in "users", where: u.status == "active", order_by: u.id, limit: 10000, select: u.id)
+    ids |> Enum.map(fn id -> {:ok, id, SosBharat.Accounts.Tokens.sign_access(id, nil)} end)
+    |> Enum.map(fn {:ok, id, t} -> [id, if(is_tuple(t), do: elem(t, 1), else: t)] end) |> Jason.encode!() |> IO.puts()' | tail -1 > "$WORK/tokens.json"
+  echo "ready: $cores cores x $speed, $gb GB at $(ip)"; inbox nproc
+}
+
+snap() { inbox sh -c 'awk "/usage_usec/{print \$2} /throttled_usec/{print \$2}" /sys/fs/cgroup/cpu.stat | tr "\n" " "; cut -d" " -f1 /proc/uptime | tr "\n" " "; awk "/^(anon|shmem|file|kernel) /{print \$2}" /sys/fs/cgroup/memory.stat | tr "\n" " "; awk "/eth0/{print \$2, \$10}" /proc/net/dev | tr "\n" " "; awk "/oom_kill /{print \$2}" /sys/fs/cgroup/memory.events'; }
+usage() {
+  local a b; a=($(snap)); inbox sh -c "top -b -d $1 -n 2 | awk '/^ *PID/{n++} n==2' | head -9" > "$WORK/top.txt"; b=($(snap))
+  echo "MEMORY $(inbox docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | sed 's/sizetest-//; s/-1 / /; s# / .*##' | tr '\n' ',')"
+  python3 - "${a[@]}" "${b[@]}" <<'P'
+import sys
+v=list(map(float,sys.argv[1:])); a,b=v[:len(v)//2],v[len(v)//2:]
+s=b[2]-a[2]; mb=1/1048576
+print(f"USAGE cpu {(b[0]-a[0])/1e6/s:.2f} cores | app memory {(b[3]+b[6])*mb:.0f} MB + kernel {b[5]*mb:.0f} MB, file cache {b[4]*mb:.0f} MB | in {(b[7]-a[7])*8/s/1e6:.1f} Mbit/s out {(b[8]-a[8])*8/s/1e6:.1f} Mbit/s | out of memory kills {b[9]:.0f}")
+P
+}
+
+app() {
+  local secs=${2:-60}
+  (sleep 25; usage $((secs-20))) & 
+  docker run --rm --name sosb-size-users --cpuset-cpus "$USERS_CPUS" --ulimit nofile=65536:65536 --user "$(id -u)" -v "$KIT:/kit:ro" -v "$WORK:/data" \
+    -e BOX="$(ip)" -e PEOPLE="$1" -e SECS="$secs" -e SOS_PER_MIN="${3:-6}" grafana/k6:latest run -q /kit/app.js > "$WORK/app-$1.txt" 2>&1 || true
+  wait
+  grep -E "http_req_duration|kind:|screen:|http_req_failed|http_reqs|dropped|joined|✗|checks_succ|level=error" "$WORK/app-$1.txt" | grep -v "✗ '\|^ *http_req_duration{\|level=error" | head -30
+}
+
+# <rooms> <publishers> <watchers> <secs> <layout>
+rooms() {
+  local secs=$4 i
+  for i in $(seq 1 "$1"); do
+    docker run --rm --cpuset-cpus "$USERS_CPUS" livekit/livekit-cli:latest perf load-test --url "ws://$(ip):7880" --api-key devkey \
+      --api-secret devsecret_devsecret_devsecret_devsecret --room "$LABEL-$i" --video-publishers "$2" --audio-publishers "$2" --subscribers "$3" --layout "$5" \
+      --video-resolution high --duration "${secs}s" -y > "$WORK/$LABEL-$i.txt" 2>&1 &
+  done
+  sleep 15; usage $((secs-20)); wait
+  wait || true
+  python3 - "$WORK/$LABEL" "$1" <<'P'
+import re,sys
+w,n=sys.argv[1],int(sys.argv[2]); got=want=0; loss=0.0; broken=0
+for i in range(1,n+1):
+    m=[re.search(r"Total .*?(\d+)/(\d+).*?\(([\d.]+)%\)",l.replace("mbps avg","").replace("kbps avg","")) for l in open(f"{w}-{i}.txt")]
+    m=[x for x in m if x]
+    if not m or int(m[-1][1])<int(m[-1][2]) or int(m[-1][2])==0: broken+=1
+    if m: got+=int(m[-1][1]); want+=int(m[-1][2]); loss=max(loss,float(m[-1][3]))
+print(f"LIVEKIT {n} rooms: {got}/{want} streams received, {broken} rooms with something missing, worst loss {loss}%")
+P
+}
+
+live() { rooms "$1" 1 "$2" "${3:-45}" speaker; }
+# Each of the n people receives the other n-1.
+group() { LABEL=group; rooms "$1" "$2" "$(($2-1))" "${3:-45}" 3x3; }
+
+calls() {
+  # A call sends 1 Mbit/s each way: 2 clients, 1000-byte messages every 8 ms.
+  local secs=${2:-40}
+  docker run --rm --cpuset-cpus "$USERS_CPUS" --ulimit nofile=65536:65536 --entrypoint turnutils_uclient coturn/coturn:latest \
+    -y -c -u size -W dev-turn-secret -l 1000 -z 8 -n $((secs*125)) -m "$(($1*2))" "$(ip)" > "$WORK/calls.txt" 2>&1 &
+  sleep 12; usage $((secs-20)); wait || true; grep -iE "lost|delay|jitter|error|tot_send" "$WORK/calls.txt" | tail -5
+}
+
+case "${1:-}" in
+  up|uplive|app|live|group|calls|usage) "$@" ;;
+  down) docker rm -fv "$BOX" >/dev/null; docker volume rm "$VOL" >/dev/null ;;
+  *) sed -n '2,16p' "$0"; exit 1 ;;
+esac

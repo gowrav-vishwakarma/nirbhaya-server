@@ -66,7 +66,7 @@ Results on 2026-12-21 (dev machine, PostgreSQL 17 in Docker, 200 runs, caches of
 
 | query | p50 ms | p95 ms |
 |---|---:|---:|
-| feed (1000 km, ranked) | 43.6 | 50.1 |
+| feed (1000 km, ranked), after 2026-12-22 | 8.9 | 10.7 |
 | feed search q=water * | 47.8 | 66.8 |
 | shops nearby (20 km) | 1.1 | 1.7 |
 | search nearby (5 km) * | 14.5 | 76.9 |
@@ -129,7 +129,7 @@ sudo cp deploy/nginx/sosbharat.conf /etc/nginx/sites-available/ && sudo certbot 
 ```
 
 The API container listens on `127.0.0.1:4100` only, runs as a non-root user with a read-only
-root filesystem. Open UDP 50000–60000 and TCP 7881 for LiveKit, 3478 UDP/TCP and 49160–49200 UDP
+root filesystem. Open UDP 50000–60000 and TCP 7881 for LiveKit, 3478 UDP/TCP and 40000–49999 UDP
 for coturn.
 
 **systemd** (no Docker): `MIX_ENV=prod mix release`, copy `_build/prod/rel/sos_bharat` to

@@ -1,0 +1,59 @@
+# The whole server on one machine, run inside the limited box of bin/sizetest. Same parts as
+# deploy/docker-compose.prod.yml. All secrets are fixed test values: never use them elsewhere.
+name: sizetest
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    restart: "no"
+    network_mode: host
+    shm_size: 256m
+    environment: { POSTGRES_USER: sosbharat, POSTGRES_PASSWORD: sosbharat, POSTGRES_DB: sosbharat }
+    volumes: [db:/var/lib/postgresql/data]
+  api:
+    image: sosbharat-api:e2e
+    restart: "no"
+    network_mode: host
+    environment:
+      APP_ENV: e2e
+      PORT: "4100"
+      BIND_IP: 127.0.0.1
+      PHX_HOST: localhost
+      PUBLIC_URL: https://localhost
+      POOL_SIZE: "${POOL_SIZE:-10}"
+      DATABASE_URL: ecto://sosbharat:sosbharat@localhost:5432/sosbharat
+      SECRET_KEY_BASE: sizetest-only-secret-key-base-0000000000000000000000000000000000000000000
+      JWT_SECRET: sizetest-only-jwt-secret-000000000000000000000
+      ADMIN_JWT_SECRET: sizetest-only-admin-jwt-secret-000000000000000
+      REFRESH_TOKEN_PEPPER: sizetest-only-refresh-pepper-0000000000000000
+      OTP_PEPPER: sizetest-only-otp-pepper-0000000000000000000000
+      UPLOAD_SIGNING_KEY: sizetest-only-upload-key-00000000000000000000
+      TOTP_ENCRYPTION_KEY: sizetest-only-totp-key-0000000000000000000000
+      SETTINGS_ENCRYPTION_KEY: sizetest-only-settings-key-000000000000000
+      ACCESS_TOKEN_TTL_S: "86400"
+      SMS_PROVIDER: log
+      PUSH_PROVIDER: log
+      STORAGE: local
+      LOCAL_UPLOAD_DIR: /tmp/uploads
+      RATE_LIMITS: "off"
+      LIVEKIT_URL: ws://localhost:7880
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: devsecret_devsecret_devsecret_devsecret
+      TURN_SECRET: dev-turn-secret
+  livekit:
+    image: livekit/livekit-server:latest
+    restart: "no"
+    network_mode: host
+    command: --config /etc/livekit.yaml
+    volumes: ["./livekit.yaml:/etc/livekit.yaml:ro"]
+  coturn:
+    image: coturn/coturn:latest
+    restart: "no"
+    network_mode: host
+    command: ["-n", "--log-file=stdout", "--listening-port=3478", "--min-port=40000", "--max-port=49000",
+      "--use-auth-secret", "--static-auth-secret=dev-turn-secret", "--realm=sosbharat.local", "--fingerprint", "--no-tls"]
+  nginx:
+    image: nginx:alpine
+    restart: "no"
+    network_mode: host
+    volumes: ["./nginx.conf:/etc/nginx/nginx.conf:ro", "./tls:/tls:ro"]
+volumes: { db: {} }

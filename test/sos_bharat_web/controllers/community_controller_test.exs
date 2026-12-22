@@ -198,6 +198,72 @@ defmodule SosBharatWeb.CommunityControllerTest do
              "+919876543210"
   end
 
+  test "the plain feed picks the same posts as the full search around me", %{a: a} do
+    # In every direction, around the 15 km edge, old and new, open and expired.
+    for dy <- -4..4, dx <- -4..4, age <- [1, 45] do
+      post_row(a, 0.0, %{
+        geo: SosBharat.Geo.point(base_lat() + dy * 0.036, base_lng() + dx * 0.041),
+        inserted_at: DateTime.add(DateTime.utc_now(), -age * 86_400 - abs(dy * 10 + dx), :second),
+        expires_at: if(dx == 2, do: DateTime.add(DateTime.utc_now(), dy * 60 - 30, :second))
+      })
+    end
+
+    args =
+      [base_lng(), base_lat(), DateTime.utc_now(), nil, nil, 1_000_000.0, nil, nil, 500] ++
+        [~w(post), 600, 15_000.0, 400, 7, 0.0]
+
+    areas = SosBharat.Geo.Cell.within(base_lat(), base_lng(), 15_000, 5)
+    new = Repo.query!(SosBharat.Community.feed_sql(), args ++ [areas]).rows
+    old = Repo.query!(SosBharat.Community.feed_filtered_sql(), args).rows
+    assert length(new) > 100
+    # (An old post right on the edge may differ: the new query measures on a sphere, ±0.3%.)
+    assert new == old
+  end
+
+  test "a quiet village keeps its place next to a busy town", %{a: a, cb: cb} do
+    now = DateTime.utc_now()
+    village = SosBharat.Geo.point(base_lat() + 0.1, base_lng())
+
+    old =
+      post_row(a, 0.0, %{
+        geo: village,
+        title: "Village well",
+        inserted_at: DateTime.add(now, -40 * 86_400)
+      })
+
+    rows =
+      for i <- 1..700 do
+        at = DateTime.add(now, -i)
+
+        %{
+          user_id: a.id,
+          kind: "post",
+          title: "Town #{i}",
+          body: "x",
+          geo: SosBharat.Geo.point(base_lat(), base_lng()),
+          status: "active",
+          inserted_at: at,
+          updated_at: at
+        }
+      end
+
+    Repo.insert_all(SosBharat.Community.Post, rows)
+
+    pages =
+      Stream.unfold(%{lat: base_lat() + 0.1, lng: base_lng(), limit: 50}, fn
+        nil ->
+          nil
+
+        params ->
+          page = cb |> get(~p"/api/v1/posts/feed", params) |> json_response(200)
+          {page["data"], page["next_cursor"] && Map.put(params, :cursor, page["next_cursor"])}
+      end)
+
+    ids = pages |> Enum.to_list() |> List.flatten() |> Enum.map(& &1["id"])
+    assert old.id in ids
+    assert ids == Enum.uniq(ids)
+  end
+
   test "feed.shuffle varies the order between refreshes; paging within one refresh stays exact",
        %{a: a, cb: cb} do
     on_exit(fn -> SosBharat.Cache.delete({:setting, "feed.shuffle"}) end)

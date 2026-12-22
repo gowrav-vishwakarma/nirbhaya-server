@@ -19,6 +19,7 @@ defmodule SosBharat.Community do
 
   alias SosBharat.Accounts.User
   alias SosBharat.Community.{Comment, Kinds, ModerationLists, Post, PostReport}
+  alias SosBharat.Geo.Cell
   alias SosBharat.Safety.Place
 
   # ------------------------------------------------------------------ feed
@@ -31,13 +32,42 @@ defmodule SosBharat.Community do
   # * wide: the newest 600 posts of the last 30 days within the radius, walking
   #   posts_active_recent_index newest first and checking the distance per row (in a city most
   #   rows pass, so this stops early; a GiST scan over a 1000 km box would read every post);
-  # * local: the newest 400 posts within 15 km (partial GiST on active posts), any age, so
+  # * local: the newest 400 posts within 15 km, any age, so
   #   nearby posts are never crowded out by a busy metro.
   # The v2 §4.7 score is computed on that union only.
   # Shuffle: each score is nudged by up to ±$15 (setting `feed.shuffle`) with a per-post hash of
   # the refresh's seed $14, so every refresh is a little different while paging stays stable (the
   # seed travels in the cursor). Off for searches, where relevance decides.
-  @feed_sql """
+  @local_all """
+  (SELECT p.id FROM posts p
+     WHERE $1::float8 IS NOT NULL AND p.status = 'active' AND p.inserted_at <= $3::timestamptz
+       AND ($5::text IS NULL OR p.business_category = $5::text OR p.details->>'category' = $5::text)
+       AND p.kind = ANY($10::text[])
+       AND (p.expires_at IS NULL OR p.expires_at > $3::timestamptz)
+       AND ST_DWithin(p.geo, ST_SetSRID(ST_MakePoint($1::float8, $2::float8), 4326)::geography,
+                      LEAST($12::float8, $6::float8))
+       AND ($4::text IS NULL OR p.search @@ to_tsquery('simple', $4::text))
+     ORDER BY p.inserted_at DESC, p.id DESC
+     LIMIT $13)
+  """
+  # The plain feed (no words, no category): the newest 40 of every ~5 km area around, then the
+  # newest 400 of those. Reads about 2,000 rows where the query above reads every post in the city,
+  # and a quiet area keeps its place next to a busy one. $16 = the areas (posts_active_area_index).
+  @local_areas """
+  (SELECT c.id FROM unnest($16::text[]) AS area
+     CROSS JOIN LATERAL (
+       SELECT p.id, p.inserted_at, p.geo FROM posts p
+       WHERE p.status = 'active' AND left(p.cell, 5) = area AND p.inserted_at <= $3::timestamptz
+         AND p.kind = ANY($10::text[]) AND (p.expires_at IS NULL OR p.expires_at > $3::timestamptz)
+       ORDER BY p.inserted_at DESC, p.id DESC
+       LIMIT 40) c
+     WHERE ST_Distance(c.geo, ST_SetSRID(ST_MakePoint($1::float8, $2::float8), 4326)::geography, false)
+           <= LEAST($12::float8, $6::float8)
+     ORDER BY c.inserted_at DESC, c.id DESC
+     LIMIT $13)
+  """
+
+  @feed_template """
   WITH params AS (
     SELECT CASE WHEN $1::float8 IS NULL THEN NULL
                 ELSE ST_SetSRID(ST_MakePoint($1::float8, $2::float8), 4326)::geography END AS here,
@@ -56,16 +86,7 @@ defmodule SosBharat.Community do
      ORDER BY p.inserted_at DESC, p.id DESC
      LIMIT $11)
     UNION
-    (SELECT p.id FROM posts p
-     WHERE $1::float8 IS NOT NULL AND p.status = 'active' AND p.inserted_at <= $3::timestamptz
-       AND ($5::text IS NULL OR p.business_category = $5::text OR p.details->>'category' = $5::text)
-       AND p.kind = ANY($10::text[])
-       AND (p.expires_at IS NULL OR p.expires_at > $3::timestamptz)
-       AND ST_DWithin(p.geo, ST_SetSRID(ST_MakePoint($1::float8, $2::float8), 4326)::geography,
-                      LEAST($12::float8, $6::float8))
-       AND ($4::text IS NULL OR p.search @@ to_tsquery('simple', $4::text))
-     ORDER BY p.inserted_at DESC, p.id DESC
-     LIMIT $13)
+    LOCAL_POSTS
   ),
   base AS (
     SELECT p.id, p.likes_count, p.comments_count, p.priority,
@@ -102,8 +123,13 @@ defmodule SosBharat.Community do
 
   @feed_radius_m 1_000_000.0
 
+  @feed_sql String.replace(@feed_template, "LOCAL_POSTS", @local_areas)
+  @feed_filtered_sql String.replace(@feed_template, "LOCAL_POSTS", @local_all)
+
   @doc false
   def feed_sql, do: @feed_sql
+  @doc false
+  def feed_filtered_sql, do: @feed_filtered_sql
 
   @minor_age_groups ~w(under_13 girl_13_18 boy_13_18)
 
@@ -123,24 +149,28 @@ defmodule SosBharat.Community do
       {lng, lat} = if geo, do: geo.coordinates, else: {nil, nil}
       category = blank_to_nil(params["category"])
 
+      args = [
+        lng,
+        lat,
+        ref_time,
+        q,
+        category,
+        @feed_radius_m,
+        cs,
+        cid,
+        limit + 1,
+        kinds,
+        @feed_wide,
+        @feed_local_m,
+        @feed_local,
+        seed,
+        shuffle
+      ]
+
       %{rows: rows} =
-        Repo.query!(@feed_sql, [
-          lng,
-          lat,
-          ref_time,
-          q,
-          category,
-          @feed_radius_m,
-          cs,
-          cid,
-          limit + 1,
-          kinds,
-          @feed_wide,
-          @feed_local_m,
-          @feed_local,
-          seed,
-          shuffle
-        ])
+        if q || category,
+          do: Repo.query!(@feed_filtered_sql, args),
+          else: Repo.query!(@feed_sql, args ++ [areas_around(lat, lng)])
 
       {:ok, rows, next} =
         Pagination.page(rows, limit, fn [id, score, _] ->
@@ -150,6 +180,10 @@ defmodule SosBharat.Community do
       {:ok, hydrate(rows, viewer), next}
     end
   end
+
+  # The ~5 km areas (geohash, 5 letters) that touch the local radius.
+  defp areas_around(nil, _lng), do: []
+  defp areas_around(lat, lng), do: Cell.within(lat, lng, @feed_local_m, 5)
 
   defp shuffle_strength do
     case SosBharat.Settings.get("feed.shuffle") do

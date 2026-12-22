@@ -25,7 +25,9 @@ pushed with the code.
 - **Rule:** a feature counts as tested only on the real API; tests on the fake server are an extra.
 - **Hidden for now:** "Near you today" on the SOS tab (the user's decision, privacy). All code is kept:
   `showNearYou` in `near_you_strip.dart` shows it again.
-- **Next:** item 7, the server size test; then OpenAPI file and contract tests.
+- **Done:** item 7, server size test ([server-size.md](server-size.md), `bin/sizetest`) and a faster feed. After pulling
+  run `bin/mix ecto.migrate` and `bin/e2e up`.
+- **Next:** item 8, OpenAPI file and contract tests.
 - **Before switching computers:** run `git status` and `git log origin/v3..v3` in all three
   projects; anything shown is only on that computer until it is pushed.
 

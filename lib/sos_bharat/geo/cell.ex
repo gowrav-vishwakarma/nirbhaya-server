@@ -89,6 +89,25 @@ defmodule SosBharat.Geo.Cell do
     end
   end
 
+  @doc "All cells of a precision that touch the box `radius_m` around a point."
+  def within(lat, lng, radius_m, precision) do
+    {la_min, la_max, lo_min, lo_max} = lat |> of(lng, precision) |> bounds()
+    dlat = radius_m / 111_000
+    dlng = dlat / max(:math.cos(lat * :math.pi() / 180), 0.01)
+
+    for la <- steps(lat, dlat, la_max - la_min),
+        lo <- steps(lng, dlng, lo_max - lo_min),
+        la > -90 and la < 90,
+        uniq: true,
+        do: of(la, wrap(lo), precision)
+  end
+
+  # Points no more than a cell apart, both ends included.
+  defp steps(mid, reach, size) do
+    n = ceil(2 * reach / size)
+    for i <- 0..n, do: mid - reach + 2 * reach * i / n
+  end
+
   defp wrap(lng) when lng > 180, do: lng - 360
   defp wrap(lng) when lng < -180, do: lng + 360
   defp wrap(lng), do: lng
