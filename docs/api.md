@@ -678,10 +678,11 @@ created in the last 7 days.
   - Granting or removing trust pushes the contact (`type: trust_changed`, route `/me/trusted-by`) and writes
     `contact.trust_granted` / `contact.trust_revoked`. A change to `share_last_location` alone writes `contact.trust_updated`.
 - **`GET /me/trusted-by`** → `{data: [{contact_id, user: UserCard, relationship, home_place_name, has_last_location,
-  last_location_age_s}]}`.
+  last_location_age_s, open_sos_event_id}]}`.
   - `relationship` is the label the person gave me.
   - `home_place_name` is the name of their first place.
   - `has_last_location` / `last_location_age_s` are only set when they share it with me and it is under 24 h old.
+  - `open_sos_event_id` is their open SOS, if any (whoever raised it), so the app can lead back to it.
   - No phones.
 - **`PUT /me/last-location {lat, lng, accuracy_m?}`** → `200 {stored: true|false}`.
   - `false` means throttled: the last fix is under 10 min old.

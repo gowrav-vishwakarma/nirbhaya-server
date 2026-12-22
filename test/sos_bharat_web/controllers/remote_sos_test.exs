@@ -355,6 +355,14 @@ defmodule SosBharatWeb.RemoteSosTest do
       assert d["raised_by"]["relationship"] == "son"
       assert d["note"] =~ "CCTV"
 
+      # The way back to it from the family list, for every trusted contact.
+      open = fn conn ->
+        [row] = conn |> get(~p"/api/v1/me/trusted-by") |> json_response(200) |> Map.get("data")
+        row["open_sos_event_id"]
+      end
+
+      assert open.(cson) == id
+
       # Notes by the raiser and the person: appended with author and time.
       %{"notes" => [n1]} =
         cson
@@ -404,6 +412,7 @@ defmodule SosBharatWeb.RemoteSosTest do
 
       assert body["status"] == "resolved" and body["outcome"] == "hospital"
       assert body["outcome_text"] == "City hospital"
+      assert open.(cson) == nil
 
       # Either can rate afterwards.
       assert cson |> get(~p"/api/v1/sos-events/#{id}/feedback-targets") |> json_response(200)

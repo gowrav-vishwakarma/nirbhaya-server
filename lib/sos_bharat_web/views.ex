@@ -160,7 +160,8 @@ defmodule SosBharatWeb.Views do
       relationship: c.relationship,
       home_place_name: row.home_place_name,
       has_last_location: row.has_last_location,
-      last_location_age_s: row.last_location_age_s
+      last_location_age_s: row.last_location_age_s,
+      open_sos_event_id: row.open_sos_event_id
     }
   end
 

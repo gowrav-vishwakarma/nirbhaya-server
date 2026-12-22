@@ -216,7 +216,7 @@ defmodule SosBharat.Safety do
 
   @doc """
   People who let `me` raise an SOS for them (§8.1): `[%{contact, user, home_place_name,
-  has_last_location, last_location_age_s}]`. The location fields are only set when they share
+  has_last_location, last_location_age_s, open_sos_event_id}]`. The location fields are only set when they share
   it with me and it is under 24 h old (the rule `last_known` uses).
   """
   def trusted_by(%User{id: me}) do
@@ -244,6 +244,15 @@ defmodule SosBharat.Safety do
       |> Repo.all()
       |> Map.new()
 
+    open_sos =
+      from(e in SosBharat.Safety.SosEvent,
+        where: e.user_id in ^ids and e.status in ["countdown", "active"],
+        order_by: e.id,
+        select: {e.user_id, e.id}
+      )
+      |> Repo.all()
+      |> Map.new()
+
     now = SosBharat.Clock.now()
 
     Enum.map(rows, fn {c, u} ->
@@ -258,7 +267,8 @@ defmodule SosBharat.Safety do
         user: u,
         home_place_name: homes[u.id],
         has_last_location: age != nil,
-        last_location_age_s: age
+        last_location_age_s: age,
+        open_sos_event_id: open_sos[u.id]
       }
     end)
   end
