@@ -14,6 +14,7 @@ defmodule SosBharat.Commerce.Order do
     belongs_to :buyer, SosBharat.Accounts.User
     belongs_to :shop, SosBharat.Commerce.Shop
     belongs_to :seller, SosBharat.Accounts.User
+    has_one :review, SosBharat.Commerce.ShopReview
     field :shop_name, :string
     field :items, {:array, :map}, default: []
     field :fulfilment, :string, default: "delivery"

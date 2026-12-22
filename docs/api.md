@@ -502,7 +502,7 @@ setup), `admin_refresh_tokens`, `post_reports`.
   - 429: `too_many_open_orders` (3 open per buyer per shop), `rate_limited` (10 placed orders per buyer per hour;
     failed attempts don't count).
   - 404: unknown or inactive shop.
-- **Order JSON**: `{id, number, status, status_history: [{status, at, by: buyer|shop|import}], cancel_reason,
+- **Order JSON** (`reviewed`: the buyer has rated it): `{id, number, status, reviewed, status_history: [{status, at, by: buyer|shop|import}], cancel_reason,
   fulfilment, items, subtotal_paise, delivery_charge_paise, total_paise, payment_method, buyer_note, distance_m,
   delivery_address_text, delivery_location, buyer: {id, name, avatar_url, phone}, shop: {id, slug, name, logo_url,
   whatsapp, phone, location, upi_id}, inserted_at, updated_at}`.
@@ -778,6 +778,7 @@ A nearby buyer can then find shops, fill a cart and place an order the shop can 
     `whatsapp` number (422 otherwise). The app shows a one-time confirmation before enabling it: "Orders also come to
     your WhatsApp, so buyers will see this number." It needs `ack_whatsapp_orders: true` in the request the first time, and the
     shop stores `whatsapp_orders_ack_at`.
+  - **`is_open_now`** means open by hours and not paused, also for shops without online orders. Taking an order also needs `accepting_orders`.
   - **Showcase-only shops.** A shop that only shows its location and products (`accepting_orders: false`) keeps its number private
     unless it sets `phone_public`.
   - **Placing an order.** It is still recorded in the app (§5 state machine). After placing it, the buyer's app offers "Send order

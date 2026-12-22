@@ -152,9 +152,11 @@ defmodule SosBharat.Commerce.Shop do
     shop |> cast(attrs, [:status]) |> validate_inclusion(:status, ~w(active hidden blocked))
   end
 
-  @doc "Can it take an order right now (status, pause, hours)?"
+  @doc "Is it open right now (status, pause, hours)? Also true for shops that only show products."
   def open_now?(%__MODULE__{} = s, at \\ DateTime.utc_now()),
-    do:
-      s.status == "active" and not s.is_paused and s.accepting_orders and
-        Hours.open?(s.opening_hours, at)
+    do: s.status == "active" and not s.is_paused and Hours.open?(s.opening_hours, at)
+
+  @doc "Can it take an online order right now?"
+  def takes_orders_now?(%__MODULE__{} = s, at \\ DateTime.utc_now()),
+    do: s.accepting_orders and open_now?(s, at)
 end

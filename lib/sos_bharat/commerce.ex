@@ -569,7 +569,7 @@ defmodule SosBharat.Commerce do
       |> add_if(is_integer(subtotal) and subtotal < shop.min_order_paise, %{
         code: "below_min_order"
       })
-      |> add_if(not Shop.open_now?(shop), %{code: "shop_closed"})
+      |> add_if(not Shop.takes_orders_now?(shop), %{code: "shop_closed"})
 
     %{
       subtotal_paise: subtotal,
@@ -800,7 +800,7 @@ defmodule SosBharat.Commerce do
           select: o.inserted_at
       )
 
-    if length(recent) >= limit do
+    if SosBharat.RateLimit.enabled?() and length(recent) >= limit do
       oldest = List.last(recent)
 
       {:error,
@@ -835,7 +835,7 @@ defmodule SosBharat.Commerce do
 
   def get_order(id) do
     case int(id) && Repo.get(Order, int(id)) do
-      %Order{} = o -> {:ok, Repo.preload(o, [:buyer, shop: :user])}
+      %Order{} = o -> {:ok, Repo.preload(o, [:buyer, :review, shop: :user])}
       _ -> {:error, :not_found}
     end
   end
@@ -857,7 +857,7 @@ defmodule SosBharat.Commerce do
         s -> from o in q, where: o.status in ^String.split(s, ",", trim: true)
       end
 
-    from(o in q, preload: [:buyer, shop: :user])
+    from(o in q, preload: [:buyer, :review, shop: :user])
   end
 
   # role => from-status => allowed next statuses
@@ -1096,7 +1096,7 @@ defmodule SosBharat.Commerce do
   end
 
   def admin_list_orders(params, admin \\ nil) do
-    q = from(o in Order, preload: [:buyer, shop: :user])
+    q = from(o in Order, preload: [:buyer, :review, shop: :user])
     q = if s = blank(params["status"]), do: from(x in q, where: x.status == ^s), else: q
     q = if id = int(params["shop_id"]), do: from(x in q, where: x.shop_id == ^id), else: q
     q = if id = int(params["buyer_id"]), do: from(x in q, where: x.buyer_id == ^id), else: q

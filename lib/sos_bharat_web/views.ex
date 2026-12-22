@@ -570,6 +570,7 @@ defmodule SosBharatWeb.Views do
             phone: if(contact?, do: buyer.phone)
           }),
       shop: order_shop(o, shop),
+      reviewed: Ecto.assoc_loaded?(o.review) and not is_nil(o.review),
       inserted_at: o.inserted_at,
       updated_at: o.updated_at
     }

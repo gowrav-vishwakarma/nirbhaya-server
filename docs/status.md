@@ -21,8 +21,8 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 | Post categories: help, job, buy & sell, looking for, shop offer, event | ✅ `posts.spec` | ✅ | |
 | Contact button (Call / WhatsApp), mark as done, filters | ✅ `posts.spec` | ✅ | WhatsApp/phone apps themselves not opened in tests |
 | YouTube posts | ✅ `posts.spec` | ✅ | |
-| Shops: set up, catalog, photos, product search | ❌ | ✅ | **Next** |
-| Cart and orders (WhatsApp order, shop accepts/rejects) | ❌ | ✅ | **Next** |
+| Shops: set up, catalog, photos, stock, product search, pause, show-only, close | ✅ `shops.spec` | ✅ | The app has no way to add a shop logo or cover (the server supports both), and a product takes one photo (server: 4). Drag to reorder, map pin, per-km and by-distance charges not tested real |
+| Cart and orders: delivery, pickup, accept to delivered, decline, cancel, rating | ✅ `shops.spec` | ✅ | WhatsApp and UPI apps themselves not opened in tests |
 | Daily check-in | ❌ | ✅ | reminders are local notifications only (no new permission) |
 | Safe trip | ❌ | ✅ | |
 | Emergency contacts, invite, trust settings | partly (seeded) | ✅ | adding/removing contacts in the app not tested real |
@@ -51,8 +51,7 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 
 1. ~~Posts and photos real test~~ done 2026-12-22.
 2. ~~Storage with MinIO~~ done 2026-12-22 (admin screen rebuilt: it did not work with the real server).
-3. **Shops and orders** real test (owner sets up shop + catalog; neighbour searches, orders; owner
-   sees the order).
+3. ~~Shops and orders real test~~ done 2026-12-22; owner screens added to the device sweep.
 4. **Check-in and safe trip** real test.
 5. **Contacts, profile, places, volunteering** real test.
 6. **News, search, moderation, alerts** real test.

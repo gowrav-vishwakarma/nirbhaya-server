@@ -477,7 +477,12 @@ defmodule SosBharatWeb.CommerceControllerTest do
       place_order(cb, order_params(shop, line, %{payment_method: "upi"}))
       |> problem(422, "payment_not_accepted")
 
-      co |> patch(~p"/api/v1/me/shop/status", %{accepting_orders: false}) |> json_response(200)
+      # Only showing products: open by its hours, but no online orders.
+      assert %{"is_open_now" => true} =
+               co
+               |> patch(~p"/api/v1/me/shop/status", %{accepting_orders: false})
+               |> json_response(200)
+
       place_order(cb, order_params(shop, line)) |> problem(422, "shop_closed")
       co |> patch(~p"/api/v1/me/shop/status", %{accepting_orders: true}) |> json_response(200)
 
@@ -620,6 +625,12 @@ defmodule SosBharatWeb.CommerceControllerTest do
              |> json_response(201)
 
       cb |> post(~p"/api/v1/orders/#{id}/review", %{rating: 4}) |> problem(422)
+      # The app then stops asking for a rating.
+      refute d["reviewed"]
+      assert %{"reviewed" => true} = cb |> get(~p"/api/v1/orders/#{id}") |> json_response(200)
+
+      assert %{"data" => [%{"reviewed" => true}]} =
+               cb |> get(~p"/api/v1/me/orders") |> json_response(200)
 
       page = conn |> get(~p"/api/v1/shops/#{shop["id"]}") |> json_response(200)
       assert page["shop"]["rating_avg"] == 4.0 and page["shop"]["rating_count"] == 1
