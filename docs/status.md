@@ -33,8 +33,9 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 | Alerts list, unread count | ✅ | ✅ | `alerts.spec.mjs` |
 | Languages (English, Hindi, Gujarati) | ❌ | ✅ goldens | |
 
-**Open test puzzle:** on 2026-12-22 one of 271 server tests failed once on a very busy computer, then 16 full runs
-passed. Its name was not captured. If it happens again, save the output.
+**Test that fails now and then:** "hot queries use their indexes" (`explain_test.exs`), at "neighbourhood shops": the
+database sometimes picks `shops_active_geo_index` instead of `shops_cell_index`. Seen once on 2026-12-22, then 5 passes in
+a row. Not fixed. An earlier single failure that day may be the same one (its name was not captured).
 
 ## Admin
 

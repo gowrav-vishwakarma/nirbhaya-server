@@ -27,9 +27,21 @@ pushed with the code.
   `showNearYou` in `near_you_strip.dart` shows it again.
 - **Done:** item 7, server size test ([server-size.md](server-size.md), `bin/sizetest`) and a faster feed. After pulling
   run `bin/mix ecto.migrate` and `bin/e2e up`.
-- **Next:** item 8, OpenAPI file and contract tests.
+- **Done:** checked on the running server afterwards: the feed keeps a small town's older posts, nginx answers 429 when
+  limiting. How to check a change this way: `.claude/skills/verify/SKILL.md`.
+- **Next:** item 8, OpenAPI file and contract tests. Not started: the user said "not now" on 2026-12-22, so ask first.
 - **Before switching computers:** run `git status` and `git log origin/v3..v3` in all three
   projects; anything shown is only on that computer until it is pushed.
+
+## Waiting for the user's decision
+
+- Login codes: `RATE_OTP_PER_IP` is 10 an hour per internet address and could block sign-ups on shared mobile networks.
+  Suggested: 100 ("not now", 2026-12-22). Must be settled before going live.
+- A shop's logo and cover can't be added in the app (the server has them).
+- Shops are found only under Community > Filters > Shops. Should they be easier to reach?
+- Someone who accepted being an emergency contact can't step back in the app (the server allows it).
+- Server to rent: one with 2 cores and 4 GB is suggested for the start, a separate live-video server later by settings
+  only ([server-size.md](server-size.md)). Check price and region before buying.
 
 ## The three projects
 
@@ -50,9 +62,9 @@ Needs: Docker, git, Node 24, Flutter 3.47 (stable), Google Chrome. Elixir is not
 backend runs `mix` inside Docker (`bin/mix`).
 
 ```sh
-git clone -b v3 <backend repo> backend-v3
-git clone -b v3 <app repo> frontend-v3
-git clone -b v3 <admin repo> admin-v3
+git clone -b v3 git@github.com:gowrav-vishwakarma/nirbhaya-server.git backend-v3
+git clone -b v3 git@github.com:gowrav-vishwakarma/sosbharat-app-v2.git frontend-v3
+git clone -b v3 git@github.com:gowrav-vishwakarma/sos-admin.git admin-v3
 
 # Backend, dev server on :4100 (dev data: phones +919999900001..05, OTP 123456)
 cd backend-v3
