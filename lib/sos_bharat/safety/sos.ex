@@ -1401,7 +1401,11 @@ defmodule SosBharat.Safety.Sos do
   end
 
   def broadcast_status(%SosEvent{} = e) do
-    broadcast(e, "status", %{status: e.status, escalation_level: e.escalation_level})
+    broadcast(e, "status", %{
+      status: e.status,
+      escalation_level: e.escalation_level,
+      escalate_at: e.escalate_at
+    })
     broadcast(e, "counts", %{informed: e.informed_count, accepted: e.accepted_count})
   end
 

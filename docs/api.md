@@ -396,7 +396,7 @@ reversed_at, reverse_reason, inserted_at}` and is audit-logged as `{:user, id}` 
 |---|---|---|---|
 | `user:<id>` | that user | `sos_alert`, `alert_update`, `contact_request`, `call_incoming`, `call_update`, `notification` | — |
 | `sos:<eventId>` | owner, alerted contacts/volunteers | `status`, `location {lat,lng,accuracy_m,at}`, `counts {informed,accepted}`, `responder {id,name,status,lat,lng,eta_s}`, `escalated {level}` | owner: `location`; responder: `responder_location` |
-| `call:<callId>` | caller, callee | `offer`, `answer`, `ice`, `hangup`, `peer_joined` | same (relayed) |
+| `call:<callId>` | caller, callee | `offer`, `answer`, `ice`, `hangup`, `peer_joined`, `media {video}`, `call_update` | same (relayed), except `call_update` |
 
 Presence on `sos:<id>` shows who is watching.
 

@@ -3,7 +3,9 @@ defmodule SosBharatWeb.CallChannel do
   use Phoenix.Channel
   alias SosBharat.{Media, Policy}
 
-  @relayed ~w(offer answer ice hangup)
+  # peer_joined: the callee answers with it when the caller arrives second.
+  # media: %{"video" => bool}, camera switched on or off during the call.
+  @relayed ~w(offer answer ice hangup peer_joined media)
   @max_payload 16_000
 
   @impl true

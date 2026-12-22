@@ -74,6 +74,11 @@ defmodule SosBharatWeb.ChannelsTest do
     ref = push(sa, "offer", %{"sdp" => "v=0"})
     assert_reply ref, :ok
     assert_broadcast "offer", %{"sdp" => "v=0", "from" => _}
+    ref = push(sa, "media", %{"video" => true})
+    assert_reply ref, :ok
+    assert_broadcast "media", %{"video" => true}
+    ref = push(sa, "peer_joined", %{})
+    assert_reply ref, :ok
     ref = push(sa, "offer", %{"sdp" => String.duplicate("x", 20_000)})
     assert_reply ref, :error, %{reason: "too_large"}
     ref = push(sa, "nope", %{})
