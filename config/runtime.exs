@@ -65,7 +65,12 @@ config :sos_bharat, :public,
   # Optional: the WebSocket URL when it isn't PUBLIC_URL's host (e.g. a separate realtime host).
   socket_url: env.("SOCKET_URL", nil),
   share_base_url: env.("SHARE_BASE_URL", "https://sosbharat.com"),
-  media_cdn_url: env.("S3_IMAGE_CDN", "#{public_url}/media"),
+  # Local storage serves its own files, even when .env also holds the S3 settings.
+  media_cdn_url:
+    if(System.get_env("STORAGE") == "local",
+      do: "#{public_url}/media",
+      else: env.("S3_IMAGE_CDN", "#{public_url}/media")
+    ),
   map_tile_url: env.("MAP_TILE_URL", "https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
   map_attribution: env.("MAP_ATTRIBUTION", "© OpenStreetMap contributors"),
   tester_device_ids: list.("TESTER_DEVICE_IDS", [])
