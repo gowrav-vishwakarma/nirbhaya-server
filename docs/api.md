@@ -360,7 +360,7 @@ revoked), 403 `forbidden` (no such right, or acting on a lower rank's action is 
 | GET | `/mod/actions?view=mine|reviewable` | — / actions.reverse | Own actions, or lower ranks' unreversed actions in range |
 | POST | `/mod/actions/{id}/reverse` | actions.reverse | `{reason?}`; only actions of a lower rank, never one's own |
 
-Every action returns `{id, action, rank, target_type, target_id, state, district_code, reason, meta, moderator, reversed,
+Every action returns `{id, action, rank, grant_id, target_type, target_id, state, district_code, reason, meta, moderator, reversed,
 reversed_at, reverse_reason, inserted_at}` and is audit-logged as `{:user, id}` `moderation.<action>`.
 
 **Admin** (global admins with `moderators.manage`; 403 `global_only` for area admins):

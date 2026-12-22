@@ -747,6 +747,8 @@ defmodule SosBharatWeb.Views do
       id: a.id,
       action: a.action,
       rank: a.rank,
+      # The acting moderator's grant, so a higher rank can flag them.
+      grant_id: a.grant_id,
       target_type: a.target_type,
       target_id: a.target_id,
       state: a.state,
