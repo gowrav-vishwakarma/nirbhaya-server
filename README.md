@@ -66,7 +66,7 @@ Results on 2026-12-21 (dev machine, PostgreSQL 17 in Docker, 200 runs, caches of
 
 | query | p50 ms | p95 ms |
 |---|---:|---:|
-| feed (1000 km, ranked), after 2026-12-22 | 8.9 | 10.7 |
+| feed (1000 km, ranked), after 2026-12-22 | 9.7 | 11.5 |
 | feed search q=water * | 47.8 | 66.8 |
 | shops nearby (20 km) | 1.1 | 1.7 |
 | search nearby (5 km) * | 14.5 | 76.9 |

@@ -264,6 +264,28 @@ defmodule SosBharatWeb.CommunityControllerTest do
     assert ids == Enum.uniq(ids)
   end
 
+  test "a small town in one area keeps all its old posts", %{a: a, cb: cb} do
+    town =
+      for i <- 1..100 do
+        post_row(a, 0.0, %{inserted_at: DateTime.add(DateTime.utc_now(), -60 * 86_400 - i)}).id
+      end
+
+    ids =
+      Stream.unfold(%{lat: base_lat(), lng: base_lng(), limit: 50}, fn
+        nil ->
+          nil
+
+        params ->
+          page = cb |> get(~p"/api/v1/posts/feed", params) |> json_response(200)
+          {page["data"], page["next_cursor"] && Map.put(params, :cursor, page["next_cursor"])}
+      end)
+      |> Enum.flat_map(& &1)
+      |> Enum.map(& &1["id"])
+
+    assert town -- ids == []
+    assert ids == Enum.uniq(ids)
+  end
+
   test "feed.shuffle varies the order between refreshes; paging within one refresh stays exact",
        %{a: a, cb: cb} do
     on_exit(fn -> SosBharat.Cache.delete({:setting, "feed.shuffle"}) end)

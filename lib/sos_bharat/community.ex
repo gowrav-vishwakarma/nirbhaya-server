@@ -52,19 +52,28 @@ defmodule SosBharat.Community do
   """
   # The plain feed (no words, no category): the newest 40 of every ~5 km area around, then the
   # newest 400 of those. Reads about 2,000 rows where the query above reads every post in the city,
-  # and a quiet area keeps its place next to a busy one. $16 = the areas (posts_active_area_index).
-  @local_areas """
-  (SELECT c.id FROM unnest($16::text[]) AS area
+  # and one busy area can't take all the places. When that finds fewer than 400 (a small town is
+  # often a single area), up to 400 per area are read instead, so nothing nearby is left out.
+  # $16 = the areas (posts_active_area_index).
+  @newest_per_area """
+  SELECT c.id FROM unnest($16::text[]) AS area
      CROSS JOIN LATERAL (
        SELECT p.id, p.inserted_at, p.geo FROM posts p
        WHERE p.status = 'active' AND left(p.cell, 5) = area AND p.inserted_at <= $3::timestamptz
          AND p.kind = ANY($10::text[]) AND (p.expires_at IS NULL OR p.expires_at > $3::timestamptz)
        ORDER BY p.inserted_at DESC, p.id DESC
-       LIMIT 40) c
+       LIMIT PER_AREA) c
      WHERE ST_Distance(c.geo, ST_SetSRID(ST_MakePoint($1::float8, $2::float8), 4326)::geography, false)
            <= LEAST($12::float8, $6::float8)
      ORDER BY c.inserted_at DESC, c.id DESC
-     LIMIT $13)
+     LIMIT $13
+  """
+  @local_areas """
+  (WITH few AS MATERIALIZED (#{String.replace(@newest_per_area, "PER_AREA", "40")})
+   SELECT id FROM few
+   UNION
+   SELECT id FROM (#{String.replace(@newest_per_area, "PER_AREA", "$13")}) AS deeper
+   WHERE (SELECT count(*) FROM few) < $13)
   """
 
   @feed_template """

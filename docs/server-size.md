@@ -19,6 +19,9 @@ each, at the highest video quality. CPU is the share of the whole server.
 The feed read every post within 15 km. Now it reads the newest of each ~5 km area (`posts_active_area_index`):
 44 ms -> 9 ms. PostgreSQL parallel workers are off for the app (they took both cores for one short query).
 
+Added after these load tests: when that finds fewer than 400 local posts, up to 400 per area are read, so a small town
+keeps its older posts. Benchmark after it: 9.7 ms p50 (8.9 before); the load tests were not repeated.
+
 ## After
 
 | Server | Load | CPU | Memory | Feed p95 | SOS requests p95 |
@@ -55,6 +58,7 @@ counted outside the box, so real live-video CPU will be higher.
 
 - `deploy/docker-compose.prod.yml`: coturn had 41 relay ports, about 20 relayed calls at once. Now 10,000 (40000-49999 UDP).
 - `deploy/nginx/sosbharat.conf`: 30 requests/s per address became 300. Mobile networks put many people behind one address.
+  Above that nginx answers 429 ("too many requests"), which the apps understand, not 503.
 
 ## To decide before going live
 
