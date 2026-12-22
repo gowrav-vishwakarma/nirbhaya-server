@@ -43,6 +43,8 @@ defmodule SosBharatWeb.Views do
       daily_like_limit: u.daily_like_limit,
       daily_comment_limit: u.daily_comment_limit,
       points: u.points,
+      # A moderator paused their posting until then (api.md §2.12b); reading stays open.
+      muted_until: if(SosBharat.Moderation.muted?(u), do: u.muted_until),
       verified_at: u.verified_at,
       deletion_requested_at: u.deletion_requested_at,
       delete_after: u.delete_after,
@@ -64,18 +66,28 @@ defmodule SosBharatWeb.Views do
 
   @doc """
   How one user is shown to another (§6.3): `{id, sos_id, display_name, avatar_url, badges}`.
+  Badges: `ambassador`, and `moderator` when `moderation.show_badge` is on (docs/moderation.md).
   Never a phone number. Takes a `%User{}` or a map with the same keys (`:id`/`:user_id`,
   `:name`, `:avatar_key`, `:sos_id`, `:show_full_name`, `:is_ambassador`).
   """
   def user_card(nil), do: nil
 
   def user_card(u) when is_map(u) do
+    id = Map.get(u, :id) || Map.get(u, :user_id)
+
     %{
-      id: Map.get(u, :id) || Map.get(u, :user_id),
+      id: id,
       sos_id: SosId.format(Map.get(u, :sos_id)),
       display_name: User.display_name(u),
       avatar_url: Storage.url(Map.get(u, :avatar_key)),
-      badges: if(Map.get(u, :is_ambassador), do: ["ambassador"], else: [])
+      badges:
+        Enum.reject(
+          [
+            Map.get(u, :is_ambassador) && "ambassador",
+            SosBharat.Moderation.badge?(id) && "moderator"
+          ],
+          &(!&1)
+        )
     }
   end
 

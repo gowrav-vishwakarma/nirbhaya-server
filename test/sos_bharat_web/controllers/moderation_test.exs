@@ -181,6 +181,10 @@ defmodule SosBharatWeb.ModerationTest do
 
       assert ca |> get(~p"/api/v1/posts/feed") |> json_response(200)
 
+      # /me says until when, so the app can tell them up front.
+      assert %{"muted_until" => until} = ca |> get(~p"/api/v1/me") |> json_response(200)
+      refute is_nil(until)
+
       # A moderator can't mute an equal or higher rank.
       peer = user()
       grant(peer, "state")
@@ -230,6 +234,20 @@ defmodule SosBharatWeb.ModerationTest do
       ctx.cm
       |> delete(~p"/api/v1/mod/comments/#{comment(p, ctx.author).id}")
       |> problem(403, "not_moderator")
+    end
+
+    test "moderators are anonymous unless moderation.show_badge is on", ctx do
+      card = fn -> ctx.cm |> get(~p"/api/v1/users/#{ctx.mod.id}") |> json_response(200) end
+      assert %{"badges" => []} = card.()
+
+      Settings.put("moderation.show_badge", true)
+      SosBharat.Cache.clear()
+      assert %{"badges" => ["moderator"]} = card.()
+
+      # Suspended: no badge.
+      ctx.g |> Ecto.Changeset.change(status: "suspended") |> Repo.update!()
+      SosBharat.Cache.clear()
+      assert %{"badges" => []} = card.()
     end
 
     test "the daily cap and the kill switch", ctx do

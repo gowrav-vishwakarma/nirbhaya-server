@@ -415,14 +415,17 @@ defmodule SosBharat.Moderation.Admin do
     do:
       Notifications.push(user_id, title, body, %{"type" => "moderation", "route" => "/moderate"})
 
-  defp audit(admin, action, %Grant{} = g, meta),
-    do:
-      AuditLog.record(
-        {:admin, admin.id},
-        action,
-        {:grant, g.id},
-        Map.put(meta, :user_id, g.user_id)
-      )
+  # Every admin change to a grant is audited here, so the badge cache is refreshed here too.
+  defp audit(admin, action, %Grant{} = g, meta) do
+    SosBharat.Cache.delete(:moderator_badge_ids)
+
+    AuditLog.record(
+      {:admin, admin.id},
+      action,
+      {:grant, g.id},
+      Map.put(meta, :user_id, g.user_id)
+    )
+  end
 
   defp blank(v) when is_binary(v), do: if(String.trim(v) == "", do: nil, else: String.trim(v))
   defp blank(_), do: nil

@@ -101,11 +101,131 @@ defmodule SosBharatWeb.ApiSpec do
           admin? -> [%{"admin" => []}]
           true -> [%{"bearer" => []}]
         end,
-      responses: %{
-        "default" => %Response{
-          description: "application/json or application/problem+json (see docs/api.md)"
+      responses:
+        Map.merge(
+          %{
+            "default" => %Response{
+              description: "application/json or application/problem+json (see docs/api.md)"
+            }
+          },
+          success_response(route.verb, path)
+        )
+    }
+  end
+
+  # ---------------------------------------------------------------- response shapes
+  #
+  # Shapes for the responses the app reads, checked against its fake backend by the app's
+  # contract test (frontend-v2 test/contract). Added per endpoint as they are written down.
+
+  defp success_response(verb, path) do
+    case Map.get(response_schemas(), {verb, path}) do
+      nil ->
+        %{}
+
+      schema ->
+        %{
+          "200" => %Response{
+            description: "OK",
+            content: %{"application/json" => %OpenApiSpex.MediaType{schema: schema}}
+          }
         }
-      }
+    end
+  end
+
+  defp str, do: %Schema{type: :string}
+  defp nstr, do: %Schema{type: [:string, :null]}
+  defp int, do: %Schema{type: :integer}
+  defp nint, do: %Schema{type: [:integer, :null]}
+  defp bool, do: %Schema{type: :boolean}
+  defp obj(props, required), do: %Schema{type: :object, properties: props, required: required}
+
+  defp page(item),
+    do: obj(%{data: %Schema{type: :array, items: item}, next_cursor: nstr()}, [:data])
+
+  defp user_summary,
+    do: obj(%{id: int(), name: str(), sos_id: nstr(), avatar_url: nstr()}, [:id, :name])
+
+  defp grant do
+    obj(
+      %{
+        id: int(),
+        rank: nstr(),
+        level: str(),
+        label: nstr(),
+        state: nstr(),
+        district_code: nint(),
+        status: %Schema{type: :string, enum: ["active", "suspended", "revoked"]},
+        suspended_until: nstr(),
+        reason: nstr(),
+        rights: %Schema{type: :array, items: str()},
+        removed_rights: %Schema{type: :array, items: str()},
+        rank_since: nstr()
+      },
+      [:id, :rank, :level, :status, :rights]
+    )
+  end
+
+  defp mod_action do
+    obj(
+      %{
+        id: int(),
+        action: str(),
+        rank: str(),
+        grant_id: nint(),
+        target_type: str(),
+        target_id: int(),
+        state: nstr(),
+        district_code: nint(),
+        reason: nstr(),
+        meta: %Schema{type: [:object, :null]},
+        moderator: %Schema{oneOf: [user_summary(), %Schema{type: :null}]},
+        reversed: bool(),
+        reversed_at: nstr(),
+        reverse_reason: nstr(),
+        inserted_at: str()
+      },
+      [:id, :action, :rank, :target_type, :target_id, :reversed]
+    )
+  end
+
+  defp report do
+    obj(
+      %{
+        id: int(),
+        reason: str(),
+        status: str(),
+        inserted_at: str(),
+        reporter: %Schema{oneOf: [user_summary(), %Schema{type: :null}]},
+        post: %Schema{type: [:object, :null]}
+      },
+      [:id, :reason, :post]
+    )
+  end
+
+  defp response_schemas do
+    action = mod_action()
+
+    %{
+      {:get, "/api/v1/mod/me"} =>
+        obj(
+          %{
+            enabled: bool(),
+            moderator: bool(),
+            grant: %Schema{oneOf: [grant(), %Schema{type: :null}]},
+            rights: %Schema{type: :array, items: str()},
+            mute_max_hours: int(),
+            cap: obj(%{limit: int(), used: int(), left: int()}, [:limit, :used, :left])
+          },
+          [:enabled, :moderator, :rights, :mute_max_hours, :cap]
+        ),
+      {:get, "/api/v1/mod/reports"} => page(report()),
+      {:get, "/api/v1/mod/actions"} => page(action),
+      {:post, "/api/v1/mod/reports/{id}/resolve"} => action,
+      {:post, "/api/v1/mod/posts/{id}/hold"} => action,
+      {:post, "/api/v1/mod/users/{id}/mute"} => action,
+      {:post, "/api/v1/mod/moderators/{id}/flag"} => action,
+      {:post, "/api/v1/mod/actions/{id}/reverse"} => action
     }
   end
 end

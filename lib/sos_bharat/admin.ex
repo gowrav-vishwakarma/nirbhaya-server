@@ -844,6 +844,7 @@ defmodule SosBharat.Admin do
     "feed.shuffle" => {:number, 0, 0.5},
     # Community moderators (docs/moderation.md §3–5); maps are merged over the defaults.
     "moderation.enabled" => :boolean,
+    "moderation.show_badge" => :boolean,
     "moderation.auto_promote" => :boolean,
     "moderation.ranks" => :map,
     "moderation.thresholds" => :map,

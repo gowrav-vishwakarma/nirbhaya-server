@@ -148,7 +148,10 @@ reversed_at?)`, which feeds undo, the reversal rate and the audit log (`actor {:
    district/state pickers on the Admins page.
 3. **Community moderators** (server built, api.md §2.12b): ranks and settings, promotion job and nominations,
    controls, `moderation_actions`, the `/mod/*` app API, and the admin Moderators and Nominations pages.
-4. **App**: "Moderate" screen for holders (report queue, comment removal, rank and rights), promotion and suspension notices.
+4. **App** (built 2026-12-22): Account → Moderate for grant holders (rank, area, today's cap, rights; report queue
+   with dismiss / send to staff / hold / pause posting; my actions; lower ranks' actions with undo and flag), hold and
+   pause from the post menu, comment removal, the suspended/revoked/switched-off notices, a "posting paused until"
+   banner for muted users (`muted_until` on `/me`), and the moderator badge when `moderation.show_badge` is on.
 
 ## 8. Defaults taken while building phase 3
 
@@ -158,10 +161,12 @@ reversed_at?)`, which feeds undo, the reversal rate and the audit log (`actor {:
 - Muting stops posting, commenting and liking; reading stays open. A moderator can't act on their own content, or
   against a moderator of the same or a higher rank.
 - Changing the profile district/state suspends the grant (reason `moved`) until an admin unsuspends it.
-- Moderators stay anonymous to other users for now (open question 1).
+- Moderators are anonymous by default; admins can show them with `moderation.show_badge` (decided, §9.1).
 
-## 9. Open questions
+## 9. Decisions (were open questions)
 
-1. Should moderators be visible to users (badge on their posts), or anonymous?
-2. Should the district/state used for range be locked once a user holds a grant (so they can't "move" into another city)?
-   Proposal: changing district/state suspends the user's grants until an admin re-approves.
+1. **Visible or anonymous**: an admin setting, `moderation.show_badge` (default off = anonymous). On, a moderator whose
+   grant is in force carries the `moderator` badge on their user card (posts, comments, profile). Moderator ids are
+   cached for a minute, refreshed at once when an admin changes a grant.
+2. **Moving district/state**: allowed, but it suspends the grant (reason `moved`) until an admin unsuspends it from the
+   Moderators page (decided 2026-12-22; built in phase 3).

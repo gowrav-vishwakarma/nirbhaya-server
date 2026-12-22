@@ -61,6 +61,31 @@ defmodule SosBharat.Moderation do
   # ---------------------------------------------------------------- settings
 
   def enabled?, do: Settings.get("moderation.enabled", true) != false
+
+  @doc "`moderation.show_badge`: moderators carry a \"moderator\" badge on their user card (default off: anonymous)."
+  def show_badge?, do: Settings.get("moderation.show_badge", false) == true
+
+  @doc """
+  Whether `user_id` gets the moderator badge: the setting is on and they hold a grant in force.
+  Read from a set of moderator ids cached for a minute, so user cards never query per row.
+  """
+  def badge?(user_id) when is_integer(user_id) do
+    show_badge?() and MapSet.member?(badge_ids(), user_id)
+  end
+
+  def badge?(_), do: false
+
+  defp badge_ids do
+    SosBharat.Cache.fetch(:moderator_badge_ids, :timer.minutes(1), fn ->
+      from(g in Grant,
+        where: not is_nil(g.user_id) and g.status in ["active", "suspended"]
+      )
+      |> Repo.all()
+      |> Enum.filter(&active?/1)
+      |> MapSet.new(& &1.user_id)
+    end)
+  end
+
   def auto_promote?, do: Settings.get("moderation.auto_promote", true) != false
 
   @doc "The rank templates: defaults merged with `moderation.ranks` (unknown rights dropped)."
