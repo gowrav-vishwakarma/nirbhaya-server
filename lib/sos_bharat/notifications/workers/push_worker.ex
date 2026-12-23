@@ -13,7 +13,7 @@ defmodule SosBharat.Notifications.Workers.PushWorker do
       title: args["title"],
       body: args["body"],
       data: args["data"] || %{},
-      sos: args["sos"] == true,
+      sos: %{"siren" => :siren, "quiet" => :quiet}[args["sos"]],
       channel: args["channel"]
     }
 

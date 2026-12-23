@@ -34,12 +34,14 @@ defmodule SosBharat.Notifications.Push.Fcm do
     end
   end
 
-  defp android(true, _channel) do
+  # The channels are made by the app (lib/core/push/push_service.dart). On Android 8+ they decide
+  # the sound; the rest is for older phones.
+  defp android(:siren, _channel) do
     %{
       priority: "HIGH",
       notification: %{
         sound: "sosalert",
-        channel_id: "sosalertchannel",
+        channel_id: "sos_siren",
         visibility: "PUBLIC",
         notification_priority: "PRIORITY_MAX",
         default_vibrate_timings: false,
@@ -48,31 +50,45 @@ defmodule SosBharat.Notifications.Push.Fcm do
     }
   end
 
+  defp android(:quiet, _channel) do
+    %{
+      priority: "HIGH",
+      notification: %{
+        channel_id: "sos_quiet",
+        visibility: "PUBLIC",
+        notification_priority: "PRIORITY_HIGH"
+      }
+    }
+  end
+
   # A named channel (e.g. `orders` for new orders) plays the default sound at high priority.
-  defp android(false, channel) when is_binary(channel),
+  defp android(nil, channel) when is_binary(channel),
     do: %{priority: "HIGH", notification: %{channel_id: channel, sound: "default"}}
 
-  defp android(false, _),
+  defp android(nil, _),
     do: %{priority: "NORMAL", notification: %{channel_id: "fcm_default_channel"}}
 
   @doc false
-  def build(token, %{title: title, body: body, data: data, sos: sos?} = message) do
+  def build(token, %{title: title, body: body, data: data, sos: sos} = message) do
     channel = Map.get(message, :channel)
     data = Map.new(data, fn {k, v} -> {to_string(k), to_string(v)} end)
+    # For the browser, and for the phone app while it is open: they show the message themselves.
+    data = if sos, do: Map.put(data, "alarm", to_string(sos)), else: data
 
-    android = android(sos? == true, channel)
+    android = android(sos, channel)
 
     apns =
-      if sos? do
+      if sos do
         %{
           headers: %{"apns-priority" => "10"},
           payload: %{
-            aps: %{
-              sound: "sosalert.caf",
-              category: "SOS_CATEGORY",
-              "thread-id": data["sos_event_id"] || "sos",
-              "interruption-level": "time-sensitive"
-            }
+            aps:
+              %{
+                category: "SOS_CATEGORY",
+                "thread-id": data["sos_event_id"] || "sos",
+                "interruption-level": "time-sensitive"
+              }
+              |> then(&if(sos == :siren, do: Map.put(&1, :sound, "sosalert.caf"), else: &1))
           }
         }
       else
@@ -85,7 +101,7 @@ defmodule SosBharat.Notifications.Push.Fcm do
       data: Map.put(data, "click_action", "FLUTTER_NOTIFICATION_CLICK"),
       android: android,
       apns: apns,
-      webpush: %{headers: %{Urgency: if(sos?, do: "high", else: "normal")}}
+      webpush: %{headers: %{Urgency: if(sos, do: "high", else: "normal")}}
     }
   end
 

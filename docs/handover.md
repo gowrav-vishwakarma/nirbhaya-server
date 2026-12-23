@@ -33,6 +33,9 @@ pushed with the code.
   in the backend README. After pulling run `flutter pub get` and `bin/e2e up`.
 - **Done:** item 9, installable web app: "The web app" in the app's README. Build it with `tool/build_web`. After pulling run
   `flutter pub get`. A real alert through Firebase reached a browser with the app closed (2026-12-22).
+- **Done:** SOS siren for helpers (our own sound: `res/raw/sosalert.ogg`, `ios/Runner/sosalert.caf`); the person in danger never
+  gets a sound. A tapped alert now opens without waiting for the network. To test alerts in an emulator it needs over 500 MB
+  free, or Google holds them back.
 - **Next:** item 10, release (ask before starting).
 - **Before switching computers:** run `git status` and `git log origin/v3..v3` in all three
   projects; anything shown is only on that computer until it is pushed.
@@ -46,6 +49,8 @@ pushed with the code.
 - Someone who accepted being an emergency contact can't step back in the app (the server allows it).
 - Server to rent: one with 2 cores and 4 GB is suggested for the start, a separate live-video server later by settings
   only ([server-size.md](server-size.md)). Check price and region before buying.
+- Siren on a silenced phone: works with the app open, but not on Android 16 with the app closed. It could, if our app showed the
+  alert itself instead of Firebase, but some phones then stop it to save battery. Wanted?
 - Web address: the nginx file serves the web app at sosbharat.com, because shared links point there. The v2 site there would
   be replaced. OK, or another address?
 - The app asks for a few things the server doesn't send, so they never show: a place name on posts, my own status on an

@@ -14,19 +14,30 @@ defmodule SosBharat.IntegrationsTest do
           title: "SOS",
           body: "help",
           data: %{sos_event_id: 5, type: "sos_alert"},
-          sos: true
+          sos: :siren
         })
 
       assert m.android.priority == "HIGH"
       assert m.android.notification.sound == "sosalert"
-      assert m.android.notification.channel_id == "sosalertchannel"
+      assert m.android.notification.channel_id == "sos_siren"
       assert m.apns.headers["apns-priority"] == "10"
+      assert m.apns.payload.aps.sound == "sosalert.caf"
+      assert m.data["alarm"] == "siren"
       assert m.data["sos_event_id"] == "5"
-      normal = Fcm.build("tok", %{title: "t", body: "b", data: %{}, sos: false})
+
+      # The person in danger: at once, but nothing anyone can hear.
+      quiet = Fcm.build("tok", %{title: "t", body: "b", data: %{}, sos: :quiet})
+      assert quiet.android.priority == "HIGH"
+      assert quiet.android.notification.channel_id == "sos_quiet"
+      refute Map.has_key?(quiet.android.notification, :sound)
+      refute Map.has_key?(quiet.apns.payload.aps, :sound)
+      assert quiet.data["alarm"] == "quiet"
+
+      normal = Fcm.build("tok", %{title: "t", body: "b", data: %{}, sos: nil})
       assert normal.android.priority == "NORMAL"
 
       orders =
-        Fcm.build("tok", %{title: "t", body: "b", data: %{}, sos: false, channel: "orders"})
+        Fcm.build("tok", %{title: "t", body: "b", data: %{}, sos: nil, channel: "orders"})
 
       assert orders.android.priority == "HIGH"
       assert orders.android.notification == %{channel_id: "orders", sound: "default"}
@@ -49,7 +60,7 @@ defmodule SosBharat.IntegrationsTest do
                  "user_id" => u.id,
                  "title" => "t",
                  "body" => "b",
-                 "sos" => true
+                 "sos" => "siren"
                })
 
       assert Repo.reload(bad).push_token == nil

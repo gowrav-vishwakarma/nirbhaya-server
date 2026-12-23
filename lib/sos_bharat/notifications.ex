@@ -9,11 +9,13 @@ defmodule SosBharat.Notifications do
   alias SosBharat.Notifications.Workers.PushWorker
 
   @doc """
-  Queues a push to each user. `opts`: `:sos` (high priority SOS channel and sound),
+  Queues a push to each user. `opts`: `:sos`, for urgent messages, is `:siren` (someone must go and
+  help: the loud SOS sound) or `:quiet` (to the person in danger: shown at once, without any
+  sound, which could give them away);
   `:channel` (Android channel id with the default sound and high priority, e.g. `"orders"`).
   """
   def push(user_ids, title, body, data, opts \\ []) do
-    sos? = Keyword.get(opts, :sos, false)
+    sos = Keyword.get(opts, :sos)
     channel = Keyword.get(opts, :channel)
 
     user_ids
@@ -26,10 +28,10 @@ defmodule SosBharat.Notifications do
           "title" => title,
           "body" => body,
           "data" => data,
-          "sos" => sos?,
+          "sos" => sos,
           "channel" => channel
         },
-        priority: if(sos?, do: 0, else: 2)
+        priority: if(sos, do: 0, else: 2)
       )
     end)
     |> Oban.insert_all()

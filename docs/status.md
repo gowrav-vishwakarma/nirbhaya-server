@@ -14,13 +14,13 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 | Feature | Real | Unit | Notes / known gaps |
 |---|---|---|---|
 | Sign in (OTP), sign out | ✅ every real test signs in | ✅ | SMS gateway itself not tested (test server only logs SMS) |
-| SOS: raise, countdown, contacts alerted, volunteers, accept, live video/audio, "I am safe", rating | ✅ `live.spec` | ✅ | Push with the app closed not tested (needs a phone). 45 s call timeout and a really failing camera not tested |
+| SOS: raise, countdown, contacts alerted, volunteers, accept, live video/audio, "I am safe", rating | ✅ `live.spec` | ✅ | Siren for helpers, no sound for the person in danger (`sos: :siren`/`:quiet`). Real Firebase alerts checked in the Android 16 emulator, app open and closed; iPhone not tried. On Android 16 a silenced phone stays silent while the app is closed. 45 s call timeout and a really failing camera not tested |
 | Raise SOS for someone (trusted contact) | ✅ `live.spec` | ✅ | |
 | Calls (audio, video, decline, hang up, two devices) | ✅ `live.spec` | ✅ | |
 | Posts: photos, carousel, like, comment, reply, edit, report, delete | ✅ `posts.spec` | ✅ | |
 | Post categories: help, job, buy & sell, looking for, shop offer, event | ✅ `posts.spec` | ✅ | |
 | Contact button (Call / WhatsApp), mark as done, filters | ✅ `posts.spec` | ✅ | WhatsApp/phone apps themselves not opened in tests |
-| YouTube posts | ✅ `posts.spec` | ✅ | The last `posts.spec` step (open a post, delete it) failed 1 of 3 full runs on 2026-12-22: the tap didn't open the post. Cause not found |
+| YouTube posts | ✅ `posts.spec` | ✅ | Steps that look for a post in the feed failed now and then: posts left by earlier runs made it too long. Each run now removes them first (`e2e/clean.mjs`) |
 | Shops: set up, catalog, photos, stock, product search, pause, show-only, close | ✅ `shops.spec` | ✅ | The app has no way to add a shop logo or cover (the server supports both), and a product takes one photo (server: 4). Drag to reorder, map pin, per-km and by-distance charges not tested real |
 | Cart and orders: delivery, pickup, accept to delivered, decline, cancel, rating | ✅ `shops.spec` | ✅ | WhatsApp and UPI apps themselves not opened in tests |
 | Daily check-in: suggest, turn on, I'm OK, change, pause, missed, late OK | ✅ `care.spec` | ✅ | Reminders are local notifications only (no new permission); they need a phone to test. The test makes a check-in "missed" at 00:30, so it fails between 00:00 and 00:30 IST |
@@ -35,8 +35,9 @@ Work goes top to bottom through "Next"; nothing outside this list unless it is a
 | Languages (English, Hindi, Gujarati) | ❌ | ✅ goldens | |
 
 **Test that fails now and then:** "hot queries use their indexes" (`explain_test.exs`), at "neighbourhood shops": the
-database sometimes picks `shops_active_geo_index` instead of `shops_cell_index`. Seen once on 2026-12-22, then 5 passes in
-a row. Not fixed. An earlier single failure that day may be the same one (its name was not captured).
+database sometimes picks `shops_active_geo_index` instead of `shops_cell_index`. Seen three times on 2026-12-22, each
+time passing again alone. On such a small table either index is a fair choice; the query belongs to the hidden "Near you
+today". Not fixed. An earlier single failure that day may be the same one (its name was not captured).
 
 ## Admin
 
@@ -67,7 +68,9 @@ a row. Not fixed. An earlier single failure that day may be the same one (its na
    like on a comment was forgotten, news never named its source, helpers' photos were not shown.
 9. ~~PWA~~ done 2026-12-22: install, opens without internet, updates itself, alerts with the app closed. Found and fixed
    on the way: a screen opened by an alert or link had no Back button (20 screens), and "Requests" opened the wrong tab.
-10. **Release**: `version.force_update` from the server is not used by the app yet; Android signing with the existing Play Store keystore (from
+10. **Release**: the Android app icon and notifications still show Flutter's logo; iPhone: `aps-environment` is still
+   `development`, the Apple push key must be in Firebase, `sosalert.caf` must be heard on a real iPhone; the server sends new
+   orders to an Android channel `orders` that the app doesn't make, so they arrive as ordinary notifications; `version.force_update` from the server is not used by the app yet; Android signing with the existing Play Store keystore (from
    `_private-backup-2026-12-21`), iOS build, real phones (push with app closed), store update.
 
 ## Outside the code

@@ -253,10 +253,14 @@ defmodule SosBharatWeb.RemoteSosTest do
       assert e.user_id == mom.id and e.raised_by_id == son.id and not e.contacts_only
       assert [_] = audits("sos.raised_for")
 
-      # The person's own high-priority push.
+      # The person's own high-priority push: they may be in danger, so without a sound.
       assert_enqueued(
         worker: PushWorker,
-        args: %{"user_id" => mom.id, "sos" => true, "data" => %{"type" => "sos_raised_for_you"}}
+        args: %{
+          "user_id" => mom.id,
+          "sos" => "quiet",
+          "data" => %{"type" => "sos_raised_for_you"}
+        }
       )
 
       {:ok, _} = Sos.alert_contacts(e.id)

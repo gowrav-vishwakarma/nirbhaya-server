@@ -42,7 +42,7 @@ defmodule SosBharat.Safety.SosLifecycleTest do
 
     # Step 2 runs at alert_at.
     expect(SosBharat.PushMock, :send, 1, fn _token, msg ->
-      assert msg.sos
+      assert msg.sos == :siren
       :ok
     end)
 
@@ -71,6 +71,33 @@ defmodule SosBharat.Safety.SosLifecycleTest do
     n = MapSet.size(recipients(e.id))
     perform_job(SosAlertContacts, %{"sos_event_id" => e.id})
     assert MapSet.size(recipients(e.id)) == n
+  end
+
+  test "the siren is for helpers only, never for someone in danger", ctx do
+    sounds = fn user ->
+      all_enqueued(
+        worker: SosBharat.Notifications.Workers.PushWorker,
+        args: %{"user_id" => user.id}
+      )
+      |> Enum.map(& &1.args["sos"])
+      |> Enum.uniq()
+    end
+
+    # The nearby volunteer has an SOS of their own open.
+    {:ok, _, :created} =
+      Sos.create(ctx.near, Map.merge(@geo, %{"contacts_only" => true}), "key-siren-01")
+
+    {:ok, e, :created} =
+      Sos.create(ctx.owner, Map.merge(@geo, %{"contacts_only" => false}), "key-siren-02")
+
+    {:ok, _} = Sos.alert_contacts(e.id)
+    assert sounds.(ctx.friend) == ["siren"]
+    assert sounds.(ctx.near) == ["quiet"]
+
+    alert = Repo.get_by!(SosAlert, sos_event_id: e.id, recipient_id: ctx.friend.id)
+    {:ok, _} = Sos.accept(alert, ctx.friend)
+    {:ok, _} = Sos.update_responder(Repo.reload!(alert), ctx.friend, %{"status" => "arrived"})
+    assert sounds.(ctx.owner) == ["quiet"]
   end
 
   test "contacts-only SOS waits before volunteers and stops once someone accepts", ctx do

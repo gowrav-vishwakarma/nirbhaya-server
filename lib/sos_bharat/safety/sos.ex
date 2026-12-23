@@ -445,7 +445,7 @@ defmodule SosBharat.Safety.Sos do
       Map.merge(data, %{title: title, body: body})
     )
 
-    Notifications.push(person.id, title, body, data, sos: true)
+    Notifications.push(person.id, title, body, data, sos: :quiet)
   end
 
   @doc "The person says they are fine: cancels with reason `owner_ok` and tells everyone (§8.3)."
@@ -470,7 +470,7 @@ defmodule SosBharat.Safety.Sos do
           "#{User.first_name(owner)} needs help",
           "#{User.first_name(owner)} confirmed they need help (SOS ##{e.id}).",
           %{type: "sos_update", sos_event_id: e.id, route: "/sos-events/#{e.id}"},
-          sos: true
+          sos: helper_sound(e.raised_by_id)
         )
       end
 
@@ -656,8 +656,11 @@ defmodule SosBharat.Safety.Sos do
     }
 
     Notifications.broadcast(rid, "sos_alert", Map.merge(data, %{title: title, body: body}))
-    Notifications.push(rid, title, body, data, sos: true)
+    Notifications.push(rid, title, body, data, sos: helper_sound(rid))
   end
+
+  # A helper can be in danger too: no siren while their own SOS is open.
+  defp helper_sound(user_id), do: if(current(%User{id: user_id}), do: :quiet, else: :siren)
 
   defp alert_text(e, owner, :contact, nil) do
     pending = if is_nil(e.geo), do: " (location pending)", else: ""
@@ -1224,7 +1227,7 @@ defmodule SosBharat.Safety.Sos do
       "Help is coming",
       "#{user.name || "A responder"} accepted your SOS",
       %{type: "sos_update", sos_event_id: event.id, route: "/sos-events/#{event.id}"},
-      sos: true
+      sos: :quiet
     )
   end
 
@@ -1255,7 +1258,7 @@ defmodule SosBharat.Safety.Sos do
           "Responder arrived",
           "#{user.name || "A responder"} has arrived",
           %{type: "sos_update", sos_event_id: event.id, route: "/sos-events/#{event.id}"},
-          sos: true
+          sos: :quiet
         )
       end
 
